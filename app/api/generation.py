@@ -42,7 +42,7 @@ class GenerateRequest(GrammarRequest, Limits, InputRequest):
     count: int = Field(1, ge=1, le=200)
     seed: int | None = Field(None, ge=0, lt=2**31, description="Graine ; l'arbre i utilise seed + i")
     weights: dict[str, float] = Field(default_factory=dict)
-    model: Literal["random", "weighted", "heuristic", "neural"] = "random"
+    model: Literal["random", "weighted", "heuristic", "liquid", "neural"] = "random"
     greedy: bool = Field(False, description="Modèles heuristique/neuronal : prend l'action la mieux notée")
     neural_id: str | None = None
     max_backtracks: int = Field(200, ge=0, le=5000)

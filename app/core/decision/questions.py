@@ -59,7 +59,9 @@ class QuestionFactory:
             "aggregate": (False, self._aggregate), "count": (False, self._count),
             "date_range": (False, self._date_range), "aggregate_date": (True, self._aggregate_date),
             "compare_date": (True, self._compare_date), "text_compare": (True, self._text_compare),
-            "group_count": (True, self._group_count),
+            "group_count": (True, self._group_count), "filter_or": (True, self._filter_or),
+            "between": (False, self._between), "group_aggregate": (True, self._group_aggregate),
+            "filter_neq": (False, self._filter_neq), "arithmetic": (False, self._arithmetic),
         }
 
     # -- sélecteurs ----------------------------------------------------------------------------------------
@@ -162,6 +164,43 @@ class QuestionFactory:
         if not attrs:
             return None
         return f"Combien de {_entity_word(e)} par {_word(self.rng.choice(attrs))} ?"
+
+    def _filter_or(self, e: Entity) -> str | None:
+        attrs = [a for a in self._text_with_examples(e) if len(set(a.examples)) >= 2]
+        if not attrs:
+            return None
+        a = self.rng.choice(attrs)
+        v1, v2 = self.rng.sample(sorted(set(map(str, a.examples))), 2)
+        return self.rng.choice([f"Affiche les {_entity_word(e)} dont {_word(a)} est {v1} ou {v2}",
+                                f"Quels {_entity_word(e)} ont {_word(a)} égal à {v1} ou à {v2} ?"])
+
+    def _between(self, e: Entity) -> str | None:
+        attrs = self._numeric(e)
+        if not attrs:
+            return None
+        a = self.rng.choice(attrs)
+        lo = self._threshold(a)
+        return f"Quels {_entity_word(e)} ont {_word(a)} entre {self._num_text(a, lo)} et {self._num_text(a, lo * 2)} ?"
+
+    def _group_aggregate(self, e: Entity) -> str | None:
+        texts, nums = self._text_with_examples(e), self._numeric(e)
+        if not texts or not nums:
+            return None
+        word, _ = self.rng.choice(AGGS)
+        verb = "Quel est" if word.startswith("le ") else "Quelle est"
+        return f"{verb} {word} de {_word(self.rng.choice(nums))} des {_entity_word(e)} par {_word(self.rng.choice(texts))} ?"
+
+    def _filter_neq(self, e: Entity) -> str | None:
+        attrs = self._text_with_examples(e)
+        if not attrs:
+            return None
+        a = self.rng.choice(attrs)
+        return f"Quels {_entity_word(e)} ont {_word(a)} différent de {self.rng.choice(a.examples)} ?"
+
+    def _arithmetic(self, e: Entity) -> str:
+        a, b = self.rng.randint(2, 99), self.rng.randint(2, 99)
+        op = self.rng.choice(["plus", "moins", "fois"])
+        return self.rng.choice([f"Combien font {a} {op} {b} ?", f"Calcule {a} {op} {b}"])
 
     # -- échantillonnage -----------------------------------------------------------------------------------
     def sample(self, n: int, templates: list[str] | None = None, deep: bool | None = None,

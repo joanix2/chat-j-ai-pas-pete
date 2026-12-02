@@ -84,7 +84,8 @@ def test_answer_rejects_unknown_model_and_schema():
 def test_decision_models_and_estimator():
     m = client.get("/api/decision/models").json()
     names = {x["name"]: x for x in m["models"]}
-    assert set(names) == {"random", "weighted", "heuristic", "manual", "neural"}
+    assert set(names) == {"random", "weighted", "heuristic", "liquid", "manual", "neural"}
+    assert names["liquid"]["conditioned"] and "available" in names["liquid"]
     assert names["heuristic"]["conditioned"] and not names["random"]["conditioned"]
     assert set(m["experiments"]) == set("ABCDEFGH")
     e = client.get("/api/decision/estimate?arch=gru&hidden=32&layers=1&encoder=LFM2.5-Encoder-230M").json()

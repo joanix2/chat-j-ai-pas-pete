@@ -274,6 +274,30 @@ def semantic_gaps(question: str, context: dict[str, Any], ast: dict[str, Any] | 
         gaps.append({"kind": "negation", "fragment": m.group(0),
                      "message": f"négation « {m.group(0)} » non traduite par le programme"})
 
+    # « chaque client » / « par statut » : la clé de regroupement doit porter sur ce qui suit le mot de regroupement
+    # (« Combien de commandes a passé chaque client ? » regroupé par date de commande serait une autre question)
+    keys = [g.key for g in groups if g.key is not None]
+    if keys:
+        fk_targets = {(r.source, r.source_attribute): r.target for r in schema.relationships}
+        fk_targets.update({(r.target, r.target_attribute): r.source for r in schema.relationships})
+        for m in _GROUP_WORD.finditer(question):
+            after = [c for c in cands if c["type"] in ("TABLE", "ATTRIBUTE") and m.end() <= c["start"] <= m.end() + 1]
+            if not after:
+                continue
+            c = after[0]
+            nv = c.get("normalized_value") or {}
+            if c["type"] == "ATTRIBUTE":
+                ok = any(k.qualified == nv.get("qualified") for k in keys)
+            else:
+                ok = any(k.table == nv.get("table") or fk_targets.get((k.table, k.column)) == nv.get("table")
+                         for k in keys)
+            if not ok:
+                frag = question[m.start():c["end"]]
+                gaps.append({"kind": "grouping", "fragment": frag,
+                             "message": f"« {frag} » demande un regroupement par autre chose que "
+                                        + ", ".join(k.qualified for k in keys)})
+            break
+
     if not any(g.key is not None for g in groups):
         # « la quantité moyenne par ligne » : « par » + la table même de la colonne agrégée = par ligne, sans regroupement
         agg_tables = {g.agg.col.table for g in groups if g.agg.col is not None}
@@ -556,6 +580,13 @@ class QuestionPipeline:
                                                 "l'égalité exacte ne renvoie rien"})
                         break
             ambiguities += gaps
+            # modèle calibré (lecteur Liquid) : décisions dont l'ensemble conforme garde plusieurs options -> abstention
+            dm = best.get("decision_model")
+            abstain = dm.abstentions(best["steps"]) if hasattr(dm, "abstentions") else []
+            ambiguities += abstain
+            if getattr(dm, "unbound", False):
+                warnings.append(f"Question éloignée des exemples d'entraînement du modèle de décision (similarité "
+                                f"{dm.similarity:.2f}) : à relire.")
             for cmp in _conditions((best["program"] or {}).get("ast")):
                 kids = cmp.get("children") or []
                 if cmp.get("type") != "Compare" or len(kids) != 3:
@@ -574,8 +605,13 @@ class QuestionPipeline:
                 status = "unreliable"
                 warnings.insert(0, f"{info['label']} n'est pas conditionné par la question : ce programme est une "
                                    "génération exploratoire, pas une réponse à la question.")
-            elif unused or loose or gaps:
+            elif unused or loose or gaps or abstain:
                 status = "partial"
+                if abstain:
+                    warnings.insert(0, "Le modèle de décision hésite (ensemble conforme à "
+                                    f"{round(100 * (1 - dm.calibration.alpha))} %) : " + " ; ".join(
+                                        f"{a['rule']} : " + " / ".join(o["label"] for o in a["options"]) for a in abstain)
+                                    + ".")
                 if gaps:
                     warnings.insert(0, "Le programme ne reflète peut-être pas la question : "
                                     + " ; ".join(g["message"] for g in gaps) + ".")
@@ -639,7 +675,8 @@ class QuestionPipeline:
         for k, (seed, greedy) in enumerate(runs):
             try:
                 factory = build_factory(opts.model, opts.weights, ctx, greedy, opts.neural_id, opts.choices)
-                state, steps, backtracks = run_derivation(engine, grammar, factory(seed), opts.max_backtracks)
+                model = factory(seed)
+                state, steps, backtracks = run_derivation(engine, grammar, model, opts.max_backtracks)
             except GenerationError as e:
                 last_error = e
                 continue
@@ -651,6 +688,7 @@ class QuestionPipeline:
                 continue
             seen.add(key)
             derivations.append(self._evaluate(k, greedy, grammar, state, steps, backtracks, env, ctx))
+            derivations[-1]["decision_model"] = model
         clock.timings["decisions"] = round(clock.timings.get("decisions", 0) + (time.perf_counter() - t) * 1000, 2)
         # plusieurs grammaires sont essayées : l'étape réussit dès qu'une d'elles produit une dérivation
         clock.status["decisions"] = "ok" if derivations or clock.status.get("decisions") == "ok" else "error"
@@ -671,7 +709,7 @@ class QuestionPipeline:
         best = min(valid, key=lambda d: (len(d["coverage"]["unused_hard"]), len(d.get("gaps", [])),
                                          len(d["coverage"]["unused"]), -d["log_prob"], d["index"]))
         clock.status["validation"] = clock.status["compilation"] = "ok"
-        res.update(ok=True, chosen_derivation=best["index"], steps=best["steps"],
+        res.update(ok=True, chosen_derivation=best["index"], steps=best["steps"], decision_model=best["decision_model"],
                    decisions=[_step_view(s) for s in best["steps"]], trajectory=best["trajectory"],
                    program=best["program"], reformulation=best["reformulation"], value=best.get("value"),
                    coverage=best["coverage"], coverage_ratio=best["coverage"]["ratio"], gaps=best.get("gaps", []),
@@ -752,6 +790,9 @@ class QuestionPipeline:
             if a["kind"] == "unknown_value":
                 return (f"Aucune ligne ne vaut exactement « {a['fragment']} ». Voulez-vous les lignes qui "
                         f"*contiennent* « {a['fragment']} » (par exemple « dont le nom contient {a['fragment']} ») ?")
+            if a["kind"] == "abstain":
+                return (f"J'hésite pour « {a['rule']} » entre " + " et ".join(f"« {o['label']} »" for o in a["options"][:3])
+                        + ". Pouvez-vous préciser la question ?")
             if a["kind"] == "guess":
                 return (f"La question ne nomme pas la colonne utilisée ({a['column']}). Laquelle voulez-vous "
                         "(par exemple « le prix », « le montant ») ?")

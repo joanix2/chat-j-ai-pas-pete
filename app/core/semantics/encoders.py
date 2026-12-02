@@ -87,12 +87,14 @@ class LiquidEncoder:
     def __init__(self, model: str = DEFAULT_LIQUID_MODEL, allow_download: bool = False, device: str = "cpu",
                  max_length: int = 64):
         import torch
-        from transformers import AutoModel, AutoTokenizer
+
+        from ..decision.reader import DEFAULT_REVISION, load_lfm2
 
         self._torch = torch
         self.model_name = model
-        self.tokenizer = AutoTokenizer.from_pretrained(model, local_files_only=not allow_download)
-        self.model = AutoModel.from_pretrained(model, local_files_only=not allow_download).to(device).eval()
+        # le dépôt publie un MLM aux poids préfixés `lfm2.` : `AutoModel` chargerait des poids aléatoires
+        self.tokenizer, self.model = load_lfm2(model, None if model != DEFAULT_LIQUID_MODEL else DEFAULT_REVISION,
+                                               allow_download, device)
         self.device, self.max_length = device, max_length
 
     def encode(self, texts: Sequence[str]) -> np.ndarray:

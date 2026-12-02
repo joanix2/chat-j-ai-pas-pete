@@ -399,7 +399,7 @@ function renderSql() {
     if (comp.result) html += `<div class="section-title">Résultat (base du schéma actif, lecture seule)</div><div id="sql-result-table"></div>`;
     else if (!comp.execution_error) html += '<p class="muted">Non exécuté (cocher « exécuter le SQL »).</p>';
   }
-  if (S.mode === "generated" && S.result?.model && !["heuristic", "neural"].includes(S.result.model))
+  if (S.mode === "generated" && S.result?.model && !["heuristic", "neural", "liquid"].includes(S.result.model))
     html = `<div class="card" style="border-color:var(--warn)">Modèle non conditionné (${esc(S.result.model)}) : ce programme explore la grammaire, ce n'est pas une réponse à une question.</div>` + html;
   box.innerHTML = html;
   if (comp.result) new DataTable($("sql-result-table"), { name: "resultats", pageSize: 20 }).set(comp.result);

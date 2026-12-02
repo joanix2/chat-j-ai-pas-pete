@@ -237,7 +237,7 @@ def _projected_mentions(cands: list[dict[str, Any]]) -> int:
 def _needed_joins(state: State, ctx: Mapping[str, Any]) -> int:
     """Jointures nécessaires pour relier les tables nommées ou impliquées de la question : nombre de tables de l'union
     des plus courts chemins (graphe UML) depuis la première table, moins un."""
-    schema = state.context.sources.get("schema")
+    schema = state.context.sources.get("schema") if state is not None else None
     cands = [c for c in ctx.get("candidates", []) if c.get("preferred")]
     tables = list(dict.fromkeys(
         [t for t in ctx.get("tables", [])]

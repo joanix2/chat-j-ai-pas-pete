@@ -93,7 +93,7 @@ Toutes les positions sont affichées. L'onglet montre aussi les interprétations
 
 - **Éditeur de grammaire.** Il compile à la volée et affiche les diagnostics dans la marge.
 - **Graphes D3.** Le graphe statique montre les dépendances grammaticales. Le réseau dynamique des actions montre le nœud en cours, les actions autorisées et l'action choisie. Les actions interdites et leurs raisons apparaissent dans la trajectoire.
-- **Modèles interchangeables** : Random, Weighted, Heuristic, Manual (dérivation pas à pas, avec les facteurs de l'heuristique) et Neural (seulement s'il existe un modèle entraîné : aucun réseau non entraîné n'est proposé).
+- **Modèles interchangeables** : Random, Weighted, Heuristic, **Liquid** (lecteur LFM2.5 gelé + tête de choix calibrée, voir ci-dessous), Manual (dérivation pas à pas, avec les facteurs de l'heuristique) et Neural (seulement s'il existe un modèle entraîné : aucun réseau non entraîné n'est proposé).
 - **Génération.** Elle peut être libre, conditionnée par une question ou manuelle. Chaque décision affiche ses candidats et leurs probabilités. L'onglet montre l'arbre de dérivation et l'AST (D3), la compilation SQL, l'exécution et l'export des trajectoires (JSON / JSONL, marquées `ground_truth: false`). « Répondre » exécute le pipeline complet et rejoue la trajectoire retenue.
 - **Modèles & benchmark.**
   - Entraînement d'une politique à pointeur (MLP, GRU, LSTM, CfC, LTC, petit Transformer) sur les trajectoires de l'enseignant heuristique.
@@ -126,9 +126,9 @@ app/
     parser.py compiler.py validation.py grammar.py   grammaire contextuelle (Lark), analyses statiques
     transition.py generator.py nodes.py              moteur de transitions sans état, masquage, retours arrière
     providers/                                       Symbol Providers : schema, relational, input, database
-    decision/                                        modèles (random, weighted, heuristic, manual, neural),
+    decision/                                        modèles (random, weighted, heuristic, liquid, manual, neural),
                                                      features, dataset, neural (pointeur), tabular (LightGBM),
-                                                     benchmark A–H, estimator, jobs
+                                                     benchmark A–H, estimator, jobs, reader (+ reader_train)
     nlp/                                             pipeline NLP en 15 étapes, extracteurs, liaison au schéma
     semantics/                                       encodeurs de texte, recherche sémantique multi-signaux
     pipeline.py                                      pipeline commun question -> réponse
@@ -165,6 +165,51 @@ Le langage comprend les éléments suivants :
 - étiquettes AST `-> Label`.
 
 Le moteur ne propose une action que si la dérivation peut encore se terminer dans les limites. Il détecte aussi les fournisseurs vides et applique les contraintes avant de soumettre les actions au modèle : un modèle ne peut pas produire d'action invalide.
+
+### Modèle de décision « lecteur Liquid » (`core/decision/reader.py`)
+
+Inspiré de [Laya](https://github.com/nandhakishorm/laya) / Jev : un encodeur pré-entraîné **gelé** lit la question et
+les options, une petite tête choisit parmi les seules actions autorisées par le moteur, avec des probabilités calibrées
+et le droit de s'abstenir. Implémentation propre au projet (la bibliothèque `laya` n'est pas utilisée).
+
+| Élément | Choix |
+|---|---|
+| Lecteur | `LiquidAI/LFM2.5-Encoder-230M` (bidirectionnel, 229 M paramètres, révision épinglée `0b649ad`), jamais réentraîné. Le dépôt publie un MLM aux poids préfixés `lfm2.` : il est chargé par `AutoModelForMaskedLM` puis réduit à son corps (`AutoModel` donnerait des poids aléatoires). `trust_remote_code` : code distant relu (patch bidirectionnel de LFM2). |
+| Entrées d'une décision | états des jetons de la question corrigée ; un texte par option (« Cmp → GT (plus de) », « comparable_columns → Customers.city (TEXT) ») ; caractéristiques symboliques sans nom de schéma (`features.py`) et faits relationnels dépendant de l'état (jointures encore nécessaires, rôle nommé, « ou », « par », « sans doublons »…). Ce sont les faits que lit l'heuristique, mais leurs poids sont appris. |
+| Tête | projection partagée 1024 → 96 après centrage (les plongements bruts sont anisotropes : cosinus 0,75–0,92 entre phrases quelconques), similarité option/jetons (max, moyenne), MLP → un score par option, softmax sur le masque du moteur. 152 k paramètres, 2,3 Mo. |
+| Calibration | température ajustée sur un split de calibration distinct (domaine `formation`, jamais vu à l'entraînement). |
+| Ensemble conforme | split conformal, α = 0,01 **par décision** (une question compte ~8 décisions : ~8 % au plus par question). Ensemble vide ou de plusieurs options → **abstention** : statut `partial`, avertissement « le modèle de décision hésite » et question de clarification. |
+| Hors domaine | similarité de la question aux questions d'entraînement ; sous le 5ᵉ centile de la calibration → avertissement « à relire » (sans changer le statut). |
+
+Entraînement : `python -m app.core.decision.reader_train` (≈ 1 min 20 sur CPU ; écrit `data/models/liquid_reader.pt`,
+hors git). Étiquettes :
+- **or** : les 162 questions `train` du corpus, trajectoire de l'heuristique gardée seulement si le résultat exécuté égale les lignes attendues (162/162) ;
+- **argent** : 360 questions synthétiques (`QuestionFactory`, gabarits ajoutés pour « ou », « entre », regroupement, ≠, arithmétique) sur les seuls domaines d'entraînement, gardées si l'heuristique répond `answered` avec un résultat non vide (248/360), **sans vérité terrain**.
+
+C'est donc de l'imitation filtrée de l'heuristique : le modèle ne peut pas, par construction, la dépasser sur ce qu'elle
+sait faire. Ce qu'il apporte : des probabilités calibrées, un critère d'abstention garanti statistiquement et une lecture
+du texte par un encodeur neuronal.
+
+| Mesure (2026-12-02, CPU) | Heuristic | Liquid | Liquid sans lecteur (ablation) |
+|---|---|---|---|
+| Exactitude des choix, calibration (848 décisions) | — | 99,2 % | 98,9 % |
+| ECE après température | — | 0,005 | 0,016 |
+| Décisions à ensemble conforme singleton | — | 100 % | 96,0 % |
+| Corpus, résultat exact (324) | 100 % | 100 % | 100 % |
+| Corpus, `answered` | 100 % | 100 % | 81,5 % (60 abstentions justes) |
+| Corpus, test seul (108, domaines `maintenance` et `assurance` jamais vus) | 100 % | 100 % | — |
+| Réponses `answered` fausses | 0 | 0 | 0 |
+| 50 questions libres (schéma `ecommerce`) : `answered` | 35 | 33 (31 identiques, 2 équivalentes) | non mesuré |
+| Latence par question (p50 / p95) | 25 / 39 ms | 118 / 342 ms | — |
+| Mémoire supplémentaire | — | ≈ 1 Go (lecteur en float32) | — |
+
+Lecture : avec le lecteur, la tête sépare mieux les options (ensembles conformes toujours singletons, calibration plus
+fine) ; sans lui, les choix restent souvent justes mais trop peu sûrs, et le modèle s'abstient à raison sur 18,5 % des
+questions. Premier entraînement sur le corpus seul : 75,9 % sur le test et un modèle qui projetait toujours une colonne
+et ne regroupait jamais sur les questions libres (aucun GroupBy, Or ni arithmétique dans le corpus). Ce décalage de
+distribution a motivé les données synthétiques. Sur les questions libres, les deux régressions restantes par rapport à
+l'heuristique (« l'âge moyen des clients *de Paris* », « la somme des prix des produits *en stock* ») oublient le filtre
+sous l'agrégat : elles sont `partial`, pas fausses.
 
 ## Mesures (benchmark externe)
 
@@ -233,6 +278,6 @@ L'exactitude des décisions n'est **pas mesurée** sur ce corpus (pas de traject
 - **Liaison au schéma.** Le rappel (0,98) n'atteint pas 1 parce qu'une table de liaison traversée sans être nommée (`order_items` dans « les produits associés aux commandes ») compte comme manquée.
 - **Embeddings.** `transformers` et `sentence-transformers` ne sont pas installés par défaut. Les encodeurs Liquid AI et Sentence Transformers sont alors signalés indisponibles et ne sont jamais remplacés en silence. Dans le Decision Playground, un repli sur l'encodeur à hachage est indiqué expérience par expérience. Les sondes sémantiques du corpus (top-1 = 1,0) sont mesurées sans embedding : elles reposent sur les synonymes et la structure, pas sur une compréhension sémantique.
 - **Non implémenté.** GNN, MLflow et export ONNX, mentionnés comme extensions possibles. La comparaison MLP / GRU / LSTM / CfC / LTC / Transformer est faite sur de petites données synthétiques avec une seule graine : les écarts ne sont pas significatifs et la supériorité d'une architecture reste à démontrer.
-- **Encodeurs Liquid AI.** Les tailles des encodeurs LFM2.5 dans l'estimateur sont les tailles nominales des modèles (230M / 350M), pas une mesure.
+- **Encodeurs Liquid AI.** Les tailles des encodeurs LFM2.5 dans l'estimateur sont les tailles nominales des modèles (230M / 350M), pas une mesure. Le modèle de décision Liquid imite l'heuristique (étiquettes or vérifiées par le résultat, et argent sans vérité terrain) : il ne la dépasse pas en exactitude. Sa garantie conforme vaut pour des questions échangeables avec la calibration (domaine `formation` du corpus et questions synthétiques) ; elle ne couvre pas les questions libres, souvent signalées « hors domaine ». Le lecteur demande `transformers` et ≈ 1 Go de mémoire.
 - **Sortie spaCy.** La NER de `fr_core_news_sm` étiquette parfois des verbes en tête de phrase (« Affiche : PER »). C'est la sortie brute du modèle, affichée telle quelle.
 - **Tâches longues.** L'entraînement et les benchmarks tournent dans des threads du processus serveur. Leur historique n'est pas persistant (seuls les modèles neuronaux entraînés sont sauvegardés dans `data/models/`).

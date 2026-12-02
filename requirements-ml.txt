@@ -8,5 +8,6 @@ lightgbm>=4.0       # expérience B
 scikit-learn>=1.4
 
 # Encodeurs de texte (non installés par défaut) :
-# transformers>=4.40           # encodeur Liquid AI LFM2.5 (modèle local ou téléchargement explicite)
+# transformers>=5.0            # encodeur Liquid AI LFM2.5 : modèle de décision « liquid » et recherche sémantique
+#                              (téléchargement explicite : huggingface-cli download LiquidAI/LFM2.5-Encoder-230M)
 # sentence-transformers>=2.6   # encodeur Sentence Transformers

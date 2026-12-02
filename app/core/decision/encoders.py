@@ -2,8 +2,7 @@
 
 `hashing` (défaut) : léger, sans dépendance ni téléchargement. `liquid` : encodeur Hugging Face branchable (famille
 LFM2.5-Encoder de Liquid AI, 230M/350M) chargé via `transformers` ; **aucun téléchargement n'est déclenché** sauf
-si `allow_download=True`, et l'identifiant du modèle est un paramètre (non vérifié ici : à adapter à votre dépôt
-local ou au nom exact publié). Si l'encodeur n'est pas utilisable, `get_encoder` retombe sur `hashing` et le dit.
+si `allow_download=True`, et l'identifiant du modèle est un paramètre (révision épinglée pour le modèle par défaut). Si l'encodeur n'est pas utilisable, `get_encoder` retombe sur `hashing` et le dit.
 """
 from __future__ import annotations
 
@@ -26,12 +25,12 @@ class TransformersEncoder:
     def __init__(self, model_name: str = DEFAULT_LIQUID_MODEL, allow_download: bool = False, device: str = "cpu",
                  max_length: int = 128):
         import torch
-        from transformers import AutoModel, AutoTokenizer
+
+        from .reader import DEFAULT_REVISION, load_lfm2
 
         self._torch = torch
-        local = not allow_download
-        self.tokenizer = AutoTokenizer.from_pretrained(model_name, local_files_only=local)
-        self.model = AutoModel.from_pretrained(model_name, local_files_only=local).to(device).eval()
+        revision = DEFAULT_REVISION if model_name == DEFAULT_LIQUID_MODEL else None
+        self.tokenizer, self.model = load_lfm2(model_name, revision, allow_download, device)
         self.device, self.max_length, self.model_name = device, max_length, model_name
         self.dim = int(self.model.config.hidden_size) + 16
 

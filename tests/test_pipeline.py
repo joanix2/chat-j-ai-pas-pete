@@ -192,3 +192,12 @@ def test_schema_term_typo_beats_a_closer_rare_word():
 ])
 def test_correction_agrees_with_determiner(question, working):
     assert ask(question)["analysis_summary"]["working"] == working
+
+
+def test_grouping_key_must_match_the_grouped_noun():
+    # « chaque client » : un regroupement par date de commande répondrait à une autre question
+    r = ask("Combien de commandes a passé chaque client ?")
+    assert r["status"] != "answered"
+    assert any(a["kind"] == "grouping" for a in r["ambiguities"]) or r["status"] == "partial"
+    ok = ask("Combien de commandes par statut ?")
+    assert ok["status"] == "answered" and "GroupBy" in ok["program"]["dsl"]
