@@ -50,7 +50,7 @@ Question → Syntaxe (15 étapes NLP) → Sémantique (liens au schéma, recherc
 - **Exécution.** Elle se fait en lecture seule : connexion `mode=ro`, `PRAGMA query_only`, autorisateur SQLite (SELECT seulement), délai maximal, nombre de lignes borné et paramètres liés.
 - **`BetweenDates(colonne, début, fin)`.** L'intervalle est semi-ouvert, **début inclus, fin exclue** (`début <= colonne < fin`), et compilé en `col >= :p1 AND col < :p2`. Par exemple, « du 1 au 30 novembre 2026 » donne `BetweenDates(col, "2026-11-01", "2026-12-01")`. `Between` garde les bornes incluses de SQL.
 
-## Les quatre onglets
+## Les cinq onglets
 
 ### Syntaxe
 
@@ -113,6 +113,21 @@ Toutes les positions sont affichées. L'onglet montre aussi les interprétations
   - une section technique repliable : étapes et durées, éléments compris, couverture de la question, recherche sémantique, décisions avec alternatives et probabilités, grammaires essayées, contexte symbolique ;
   - des liens qui ouvrent la même question dans les autres onglets (`?q=`).
 - **Présentation.** Le Markdown est rendu de façon sûre (échappé d'abord). Les blocs de code ont une coloration et un bouton « Copier ». Un indicateur de chargement s'affiche pendant le calcul et les erreurs sont visibles.
+
+### Benchmark
+
+Campagnes Text-to-SQL sur des jeux officiels (Spider dev pour l'instant), évaluées par l'évaluateur officiel
+(EX, EM ; TS quand les bases distillées sont disponibles). Moteurs interchangeables : règles, aléatoire, embeddings,
+LLM local à logits masqués, beam search, énergie (JEPA), hybride, et baselines LLM → SQL libre ou contraint par
+grammaire. Résumé par difficulté / couverture DSL / base, taxonomie des erreurs, comparaison de runs (gains et
+régressions), inspection d'un exemple (première divergence avec la trajectoire de référence), export JSON / CSV.
+Seuls des runs réellement exécutés sont affichés. Détails : [docs/BENCHMARK.md](docs/BENCHMARK.md), journal :
+[docs/EXPERIMENTS.md](docs/EXPERIMENTS.md), décisions : [docs/DECISIONS.md](docs/DECISIONS.md).
+
+```bash
+scripts/fetch_spider.sh && pip install -r requirements-bench.txt
+python -m app.benchmarks.runner --engine heuristic --oracle --run-id mon-run
+```
 
 ## Architecture
 
@@ -342,7 +357,7 @@ L'exactitude des décisions n'est **pas mesurée** sur ce corpus (pas de traject
 ## Limites connues
 
 - **Réponses fausses marquées `answered`.** Le statut `answered` repose sur des garde-fous explicites (`core/pipeline.py`, `semantic_gaps`) : chaque information de la question est utilisée (valeurs, périodes, opérateurs, agrégats, rôles, attributs, tables) ; aucune colonne agrégée, affichée ou filtrée n'est choisie sans être nommée quand plusieurs conviendraient ; une négation, un « ou » et un « par X » sont traduits ; une égalité exacte sur une valeur inconnue de la base qui ne renvoie rien est signalée. Ces règles réduisent les faux « fiables » sans les éliminer : une question hors de ce que les règles savent voir peut encore recevoir une réponse fausse marquée `answered`. À l'inverse, des réponses justes restent `partial` (« Quels clients ont passé une commande de plus de 500 euros ? » affiche une colonne non demandée).
-- **Non pris en charge par la grammaire de questions.** Tri et limite (« les 5 commandes les plus chères », « la commande la plus récente »), arg max (« le produit le plus cher » donne au mieux le prix maximal, en `partial`), sous-requêtes (« supérieur à la moyenne »), valeurs traduites (« annulées » ≠ `cancelled` dans la base), regroupement par une table (« nombre de clients par ville » via une jointure). Ces questions sont `partial` ou `failed`, jamais `answered`.
+- **Non pris en charge par la grammaire de questions.** Tri et limite sont pris en charge depuis H1 (superlatifs, ordre explicite, « top N » ; un tri dont la colonne n'est pas nommée reste `partial`), mais pas le tri sur un agrégat (« la ville qui a le plus de clients »). Restent aussi hors grammaire : sous-requêtes (« supérieur à la moyenne »), valeurs traduites (« annulées » ≠ `cancelled` dans la base), regroupement par une table (« nombre de clients par ville » via une jointure). Ces questions sont `partial` ou `failed`, jamais `answered`.
 - **NULL.** Une condition niée (`<>`, booléen faux) exclut les valeurs inconnues, comme en SQL ; la réponse l'indique.
 - **Pas de trajectoires gold.** Le corpus ne fournit pas de séquence de décisions de référence, qui dépendrait de l'ordre des actions du moteur. L'exactitude des décisions est donc déclarée « non mesurable » sur le corpus externe. Les politiques du Decision Playground imitent l'**enseignant heuristique**. Le lecteur entraîné par `reader_train` utilise désormais les ensembles de transitions reconstruits depuis les AST attendus par l'oracle ; la qualité dépend de ces annotations et de la couverture de la grammaire.
 - **Heuristique écrite à la main.** Les splits train, validation et test ne diffèrent que par les domaines. La généralisation mesurée porte sur de nouveaux noms de schémas, pas sur de nouvelles structures. Le corpus est synthétique et templatisé.

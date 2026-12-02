@@ -84,7 +84,8 @@ def test_answer_rejects_unknown_model_and_schema():
 def test_decision_models_and_estimator():
     m = client.get("/api/decision/models").json()
     names = {x["name"]: x for x in m["models"]}
-    assert set(names) == {"random", "weighted", "heuristic", "liquid", "camembert", "manual", "neural"}
+    assert set(names) == {"random", "weighted", "heuristic", "liquid", "camembert", "manual", "neural",
+                          "embedding", "llm", "energy", "hybrid"}
     assert names["liquid"]["conditioned"] and "available" in names["liquid"]
     assert names["camembert"]["conditioned"] and "available" in names["camembert"]
     assert names["heuristic"]["conditioned"] and not names["random"]["conditioned"]

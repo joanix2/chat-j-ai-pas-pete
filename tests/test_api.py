@@ -17,14 +17,15 @@ def body(**extra):
 def test_pages_and_static():
     r = client.get("/", follow_redirects=False)
     assert r.status_code in (302, 307) and r.headers["location"] == "/chat"
-    for page, title in (("syntax", "Syntaxe"), ("semantics", "Sémantique"), ("decision", "Décision"), ("chat", "Chat")):
+    for page, title in (("syntax", "Syntaxe"), ("semantics", "Sémantique"), ("decision", "Décision"), ("chat", "Chat"),
+                        ("benchmark", "Benchmark")):
         r = client.get(f"/{page}?q=test")
         assert r.status_code == 200 and title in r.text, page
-        # exactement quatre onglets
-        assert r.text.count('class="nav-tab') == 4, page
+        # exactement cinq onglets
+        assert r.text.count('class="nav-tab') == 5, page
     assert client.get("/static/js/vendor/d3.min.js").status_code == 200
     for js in ("common.js", "syntax.js", "semantics.js", "decision.js", "decision_bench.js", "chat.js", "grammar_graph.js",
-               "ast_tree.js"):
+               "ast_tree.js", "benchmark.js"):
         assert client.get(f"/static/js/{js}").status_code == 200, js
     for css in ("style.css", "app.css"):
         assert client.get(f"/static/css/{css}").status_code == 200

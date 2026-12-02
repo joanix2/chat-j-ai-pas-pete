@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% block title %}Benchmark · Neuro-Symbolic Playground{% endblock %}
+{% block schemasel %}{% endblock %}
+{% block content %}
+<div class="page">
+  <aside class="col scroll" id="bm-left">
+    <div class="pad">
+      <div class="section-title">Campagne</div>
+      <div class="form-grid">
+        <label>Dataset <select id="bm-dataset"></select></label>
+        <label>Split <select id="bm-split"></select></label>
+        <label class="wide">Bases (vide = toutes) <select id="bm-db" multiple size="4"></select></label>
+        <label>Difficulté <select id="bm-hardness" multiple size="4"></select></label>
+        <label>Couverture DSL <select id="bm-tier" multiple size="4"></select></label>
+        <label>Limite (0 = tout) <input id="bm-limit" type="number" min="0" value="0"></label>
+        <label>Décalage <input id="bm-offset" type="number" min="0" value="0"></label>
+        <label title="Un exemple sur k : sous-échantillon déterministe couvrant toutes les difficultés">1 exemple sur <input id="bm-stride" type="number" min="1" value="1"></label>
+        <label class="wide">Moteurs de décision (un run par moteur) <select id="bm-engines" multiple size="5"></select></label>
+        <label class="wide">Paramètres du moteur (JSON) <input id="bm-params" placeholder='{"samples": 6}'></label>
+        <label class="check wide"><input type="checkbox" id="bm-oracle"> Trajectoires de référence (Transition Accuracy, divergence)</label>
+        <label class="check wide"><input type="checkbox" id="bm-ts"> Test Suite Accuracy (bases distillées requises)</label>
+        <label class="wide">Hypothèse testée <input id="bm-hyp" placeholder="ex. H1 : ajouter ORDER BY / LIMIT"></label>
+      </div>
+      <div id="bm-split-info" class="card" style="margin-top:8px"></div>
+      <div class="row"><button class="primary" id="bm-launch">Lancer</button></div>
+      <div id="bm-jobs"></div>
+
+      <div class="section-title">Runs exécutés</div>
+      <div class="row"><button id="bm-compare">Comparer la sélection</button><button id="bm-refresh">Actualiser</button></div>
+      <div id="bm-runs"></div>
+    </div>
+  </aside>
+  <main class="col" id="bm-main">
+    <div class="subtabs">
+      <button class="subtab active" data-pane="summary">Résumé</button>
+      <button class="subtab" data-pane="compare">Comparaison</button>
+      <button class="subtab" data-pane="errors">Erreurs</button>
+      <button class="subtab" data-pane="example">Exemple</button>
+    </div>
+    <section class="pane active scroll pad" id="pane-summary"><p class="muted">Sélectionnez un run.</p></section>
+    <section class="pane scroll pad" id="pane-compare"><p class="muted">Cochez au moins deux runs puis « Comparer ».</p></section>
+    <section class="pane scroll pad" id="pane-errors">
+      <div class="row" id="bm-filters">
+        <select id="f-category"><option value="">catégorie</option></select>
+        <select id="f-hardness"><option value="">difficulté</option></select>
+        <select id="f-tier"><option value="">couverture</option></select>
+        <select id="f-correct"><option value="">tous</option><option value="false">échecs</option><option value="true">réussites</option></select>
+        <select id="f-reference"><option value="">référence</option><option>reachable</option><option>unreachable</option><option>budget</option></select>
+        <input id="f-q" placeholder="texte, SQL…" class="grow">
+        <span id="f-count" class="muted"></span>
+      </div>
+      <div class="dt-scroll" style="max-height:none"><table class="simple" id="bm-records"></table></div>
+      <div class="row"><button id="f-more" hidden>Plus</button></div>
+    </section>
+    <section class="pane scroll pad" id="pane-example"><p class="muted">Cliquez un exemple dans « Erreurs ».</p></section>
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', path='js/benchmark.js') }}"></script>{% endblock %}

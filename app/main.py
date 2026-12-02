@@ -1,4 +1,4 @@
-"""Application FastAPI : API JSON (`/api/*`) et quatre onglets — Syntaxe, Sémantique, Décision, Chat."""
+"""Application FastAPI : API JSON (`/api/*`) et cinq onglets — Syntaxe, Sémantique, Décision, Chat, Benchmark."""
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
@@ -9,13 +9,13 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .api import chat, data, decision, generation, grammar, nlp, schema, semantics, store, transition
+from .api import benchmark, chat, data, decision, generation, grammar, nlp, schema, semantics, store, transition
 from .config import settings
 from .core.decision.learned import REGISTRY
 
 BASE_DIR = Path(__file__).resolve().parent
 
-TABS = [("syntax", "Syntaxe"), ("semantics", "Sémantique"), ("decision", "Décision"), ("chat", "Chat")]
+TABS = [("syntax", "Syntaxe"), ("semantics", "Sémantique"), ("decision", "Décision"), ("chat", "Chat"), ("benchmark", "Benchmark")]
 
 
 @asynccontextmanager
@@ -29,7 +29,7 @@ app = FastAPI(title="Neuro-Symbolic Playground", version="0.4.0", lifespan=lifes
               description="Question en langage naturel -> programme symbolique (AST) -> SQL -> SQLite, "
                           "avec NLP local, recherche sémantique, grammaire contextuelle et modèles de décision "
                           "interchangeables")
-for r in (grammar, schema, data, nlp, semantics, generation, transition, store, decision, chat):
+for r in (grammar, schema, data, nlp, semantics, generation, transition, store, decision, chat, benchmark):
     app.include_router(r.router)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
@@ -64,3 +64,8 @@ def decision_page(request: Request) -> HTMLResponse:
 @app.get("/chat", response_class=HTMLResponse, include_in_schema=False)
 def chat_page(request: Request) -> HTMLResponse:
     return _page(request, "chat")
+
+
+@app.get("/benchmark", response_class=HTMLResponse, include_in_schema=False)
+def benchmark_page(request: Request) -> HTMLResponse:
+    return _page(request, "benchmark")

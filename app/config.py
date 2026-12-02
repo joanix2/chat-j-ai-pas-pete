@@ -4,6 +4,7 @@
 |-----------------------|------------------------------|---------------------------------------------------------------|
 | `GP_DATA_DIR`         | `<racine>/data`              | documents, bases SQLite par schéma, modèles entraînés         |
 | `GP_BENCHMARK_DIR`    | `<racine>/neurosymbolic_benchmark` | corpus du benchmark neuro-symbolique (facultatif)       |
+| `GP_EXTERNAL_DIR`     | `<racine>/external_benchmarks` | datasets scientifiques (Spider, BIRD…) et évaluateurs officiels |
 | `GP_REFERENCE_DATE`   | date du jour                 | date de référence des expressions relatives (« le mois dernier ») |
 | `GP_TIMEZONE`         | `Europe/Paris`               | fuseau horaire des dates                                      |
 """
@@ -21,6 +22,7 @@ ROOT = Path(__file__).resolve().parents[1]
 class Settings:
     data_dir: Path
     benchmark_dir: Path
+    external_dir: Path = ROOT / "external_benchmarks"
     examples_dir: Path = ROOT / "examples"
     fixed_reference_date: date | None = None
     timezone: str = "Europe/Paris"
@@ -44,6 +46,10 @@ class Settings:
         return self.data_dir / "models"
 
     @property
+    def experiments_dir(self) -> Path:
+        return self.data_dir / "experiments"
+
+    @property
     def store_path(self) -> Path:
         return self.data_dir / "playground.sqlite"
 
@@ -57,6 +63,7 @@ def load_settings() -> Settings:
     return Settings(
         data_dir=Path(os.environ.get("GP_DATA_DIR", ROOT / "data")),
         benchmark_dir=Path(os.environ.get("GP_BENCHMARK_DIR", ROOT / "neurosymbolic_benchmark")),
+        external_dir=Path(os.environ.get("GP_EXTERNAL_DIR", ROOT / "external_benchmarks")),
         fixed_reference_date=date.fromisoformat(ref) if ref else None,
         timezone=os.environ.get("GP_TIMEZONE", "Europe/Paris"),
     )

@@ -1,0 +1,8 @@
+# Benchmarks scientifiques (onglet Benchmark, app/benchmarks/) — en plus de requirements.txt
+nltk>=3.9            # évaluateur officiel de Spider (tokenisation) ; ressource punkt_tab téléchargée dans .venv/nltk_data
+sqlparse>=0.5        # évaluateur officiel (test suite)
+tqdm>=4.66
+sentence-transformers>=3.0   # moteurs embedding / energy / hybrid (modèle MiniLM multilingue en cache local)
+# LLM locaux quantifiés (GGUF) : moteurs llm / llm_beam et baselines llm_sql*
+#   pip install llama-cpp-python --prefer-binary --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+llama-cpp-python>=0.3.8

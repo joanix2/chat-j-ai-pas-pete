@@ -184,3 +184,10 @@ pre.json { margin: 0; font: 12px/1.45 var(--mono); white-space: pre-wrap; word-b
 /* forme canonique : valeurs normalisées et corrections */
 .span-text mark.t-canon { background: var(--term-fill); border-color: var(--term); font-weight: 600; }
 .span-text mark.t-corr { background: transparent; border-color: var(--ok, #2e9d5b); border-bottom-style: dashed; }
+
+/* Benchmark */
+#bm-left { width: 400px; flex: none; }
+#bm-main { flex: 1; }
+#bm-left select[multiple] { font-size: 12px; }
+#bm-runs tr.active td { background: var(--accent-soft); }
+.muted { color: var(--muted); }

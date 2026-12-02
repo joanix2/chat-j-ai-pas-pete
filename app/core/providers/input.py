@@ -341,6 +341,71 @@ def _counts(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
     return [c for c in _aggregations(ctx, ()) if c.name == "COUNT"]
 
 
+def _orderings(limited: bool | None):
+    """Demandes de tri de la question (candidat `direction` : ASC / DESC). `limited` : seulement celles qui imposent
+    une limite (superlatif, « top 3 »), seulement celles qui n'en imposent pas, ou toutes (None)."""
+    def fn(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
+        out = []
+        for c in _inputs(ctx):
+            if c["type"] != "ORDER":
+                continue
+            v = c["normalized_value"]
+            if limited is not None and bool(v.get("limit")) != limited:
+                continue
+            out.append(Candidate(id=f"in:{c['id']}", name=v["direction"], kind="direction", type="DIRECTION",
+                                 text=v["direction"], description=f"tri {v['direction']} (« {c['raw_text']} »)",
+                                 metadata=_meta(c, limit=v.get("limit"), hint=v.get("hint"))))
+        return out
+    return fn
+
+
+def _order_limits(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
+    """LIMIT impliqué par une demande de tri (« the youngest » -> 1, « top 3 » -> 3). Identifiant propre : la valeur
+    ne consomme pas le fragment de la direction (contrainte unused)."""
+    out = []
+    for c in _inputs(ctx):
+        n = (c["normalized_value"] or {}).get("limit") if c["type"] == "ORDER" else None
+        if n:
+            out.append(Candidate(id=f"in:{c['id']}:limit", name=str(n), kind="value", type="INTEGER", text=str(n),
+                                 description=f"LIMIT {n} (« {c['raw_text']} »)",
+                                 # rôle distinct du même fragment : pas de groupe (sinon `unused` le bloquerait
+                                 # dès que la direction est utilisée)
+                                 metadata={**_meta(c, value=int(n)), "input_id": c["id"], "group": None}))
+    return out
+
+
+def _sort_columns(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:
+    """Colonnes d'une relation sur lesquelles trier. Masquage par les indices de la question, du plus précis au plus
+    large : colonne désignée par le superlatif (« youngest » -> age), puis colonnes nommées dans la question, puis
+    toutes les colonnes non techniques de la relation."""
+    cols = _rel_columns(ctx, args)
+    # « ordered by age », « in descending order of age » : la colonne nommée juste après la tournure de tri
+    bound = set()
+    # « with the highest capacity » : la colonne qui suit immédiatement le superlatif
+    for o in _inputs(ctx):
+        if o["type"] != "ORDER":
+            continue
+        window = 20 if (o["normalized_value"] or {}).get("explicit") else 2
+        after = [a for a in _inputs(ctx) if a["type"] == "ATTRIBUTE" and 0 <= a["start"] - o["end"] <= window]
+        if (o["normalized_value"] or {}).get("explicit"):
+            after += [a for a in _inputs(ctx) if a["type"] == "ATTRIBUTE" and 0 <= o["start"] - a["end"] <= 3]
+        bound |= {a["normalized_value"]["qualified"] for a in after}
+    if bound:
+        hit = [c for c in cols if c.metadata.get("qualified") in bound]
+        if hit:
+            return hit
+    hints = {((c["normalized_value"] or {}).get("hint") or "").lower() for c in _inputs(ctx) if c["type"] == "ORDER"}
+    hints.discard("")
+    hinted = [c for c in cols if any(h in c.name.lower() for h in hints)]
+    if hinted:
+        return hinted
+    named = {c.metadata.get("qualified") for c in _columns(ctx, args)}
+    mentioned = [c for c in cols if c.metadata.get("qualified") in named]
+    if mentioned:
+        return mentioned
+    return [c for c in cols if not c.metadata.get("primary_key") and not c.metadata.get("foreign_key")] or cols
+
+
 def _range_comparator(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:
     """Comparateur d'une période ouverte : GTE (« depuis ») ou LT (« avant », borne exclue) ; aucun si fermée."""
     r = args[0]
@@ -388,6 +453,11 @@ def register_input(registry: ProviderRegistry) -> None:
         ("input.temporal_columns", ("source",), "Colonnes de type date d'une relation", _temporal_columns),
         ("input.aggregates", ("type",), "Agrégations de la question applicables à un type", _aggregates),
         ("input.counts", (), "Agrégation COUNT de la question", _counts),
+        ("input.orderings", (), "Demandes de tri (sens)", _orderings(None)),
+        ("input.limited_orderings", (), "Demandes de tri avec limite (superlatif, top N)", _orderings(True)),
+        ("input.unlimited_orderings", (), "Demandes de tri sans limite (« ordered by »)", _orderings(False)),
+        ("input.order_limits", (), "Limites impliquées par un tri", _order_limits),
+        ("input.sort_columns", ("source",), "Colonnes d'une relation sur lesquelles trier", _sort_columns),
         ("input.quantities", (), "Quantités physiques normalisées", _by_types("QUANTITY")),
         ("input.money", (), "Montants avec devise", _by_types("MONEY")),
         ("input.operators", (), "Tous les opérateurs de la question", _operators(None)),

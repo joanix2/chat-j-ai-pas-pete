@@ -26,6 +26,8 @@ PROVIDER_INPUT_TYPES: dict[str, tuple[str, ...]] = {
     "input.counts": ("AGGREGATION",),
     "input.comparators": ("OPERATOR",), "input.arithmetic": ("OPERATOR",), "input.operators": ("OPERATOR",),
     "input.entities": ("ENTITY",),
+    "input.orderings": ("ORDER",), "input.limited_orderings": ("ORDER",), "input.unlimited_orderings": ("ORDER",),
+    "input.order_limits": ("ORDER",),
 }
 
 
@@ -70,6 +72,7 @@ class HeuristicDecisionModel(DecisionModel):
         return {"tables": set(ctx.get("tables", [])), "attributes": set(ctx.get("attributes", [])),
                 "ops": set(ctx.get("operators", [])), "aggs": set(ctx.get("aggregations", [])),
                 "values": values, "preferred": preferred, "relationships": set(ctx.get("relationships", [])), "types": {c["type"] for c in cands if c.get("preferred")},
+                "all_types": {c["type"] for c in cands},
                 "has_range": any(c["type"] == "DATE_RANGE" and c.get("preferred") for c in cands),
                 "n_filters": sum(1 for c in cands if c.get("preferred") and (
                     c["type"] in FILTER_VALUE_TYPES
@@ -82,6 +85,7 @@ class HeuristicDecisionModel(DecisionModel):
                 "grouping": bool(_GROUPING.search(ctx.get("working") or ctx.get("question") or "")),
                 "distinct": bool(_DISTINCT.search(ctx.get("working") or ctx.get("question") or "")),
                 "n_projected": _projected_mentions(cands),
+                "n_projected_aggs": _projected_aggregates(cands),
                 "needed_joins": _needed_joins(state, ctx)}
 
     # -- facteurs ------------------------------------------------------------------------------------------------
@@ -107,6 +111,11 @@ class HeuristicDecisionModel(DecisionModel):
             if facts["aggs"] == {"COUNT"} and low in ("countall", "aggregate"):
                 # « combien de commandes » : on compte des lignes, pas les valeurs d'une colonne non nommée
                 out.append(("comptage de lignes", s) if low == "countall" else ("aucune colonne à agréger", 1 / s))
+            if low in ("sort", "limit"):
+                if "ORDER" in facts["types"]:
+                    out.append(("tri demandé (superlatif, « ordered by »)", s * s))
+                elif "ORDER" not in facts["all_types"]:
+                    out.append(("aucun tri demandé", 0.05))
             if low == "group":
                 out.append(("regroupement demandé (« par », « chaque »)", s) if facts["grouping"]
                            else ("aucun mot de regroupement", 0.2))
@@ -121,14 +130,14 @@ class HeuristicDecisionModel(DecisionModel):
                 out.append(("« ou » entre deux conditions", s ** 4) if facts["disjunction"] and facts["n_filters"] >= 2
                            else ("aucune disjonction", 0.01))
             if low == "project":
-                extra = facts["n_projected"] - len(facts["aggs"])
+                extra = facts["n_projected"] - facts["n_projected_aggs"]
                 out.append(("attribut nommé avant l'entité (« les noms des clients ») : projection", s * s) if extra > 0
                            else ("projection non demandée explicitement", 0.5))
                 if facts["distinct"]:
                     out.append(("« sans doublons » : projection à placer sous Distinct", 1 / s))
             if low == "columns":
                 k = sum(1 for sym in prod.symbols if sym.provider)
-                want = max(facts["n_projected"] - len(facts["aggs"]), 1)
+                want = max(facts["n_projected"] - facts["n_projected_aggs"], 1)
                 out.append((f"{k} colonne(s) projetée(s), {want} nommée(s)", s if k == want else 1 / s))
             if low == "distinct":
                 out.append(("« sans doublons » demandé", s * s) if facts["distinct"] else ("doublons non mentionnés", 0.1))
@@ -231,6 +240,15 @@ def _projected_mentions(cands: list[dict[str, Any]]) -> int:
         return 0
     first = min(starts)
     return len({(c["start"], c["end"]) for c in cands if c.get("preferred") and c["type"] == "ATTRIBUTE"
+                and c["end"] <= first})
+
+
+def _projected_aggregates(cands: list[dict[str, Any]]) -> int:
+    """Agrégations nommées avant la première entité (« the average age of singers ») : elles occupent une colonne
+    affichée. Une agrégation placée après (« the stadium with the highest average attendance ») n'en occupe pas."""
+    starts = [c["start"] for c in cands if c.get("preferred") and c["type"] == "TABLE"]
+    first = min(starts) if starts else float("inf")
+    return len({(c["start"], c["end"]) for c in cands if c.get("preferred") and c["type"] == "AGGREGATION"
                 and c["end"] <= first})
 
 

@@ -3,3 +3,4 @@ __pycache__/
 .pytest_cache/
 neurosymbolic_benchmark/
 data/
+external_benchmarks/

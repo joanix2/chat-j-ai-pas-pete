@@ -47,7 +47,7 @@ from .transition import LimitsError, TransitionEngine, TransitionError
 # Types de candidats dont l'oubli change le sens de la question (=> réponse partielle)
 HARD_TYPES = frozenset({"INTEGER", "DECIMAL", "MONEY", "PERCENT", "QUANTITY", "DURATION", "DATE", "DATE_RANGE", "TIME",
                         "ENTITY", "OPERATOR", "RELATIONSHIP", "BOOLEAN", "AGGREGATION", "TEXT", "ATTRIBUTE",
-                        "TABLE"})
+                        "TABLE", "ORDER"})
 STEPS = ("syntax", "semantics", "context", "providers", "decisions", "validation", "compilation", "execution",
          "response")
 STEP_LABELS = {"syntax": "Analyse syntaxique et normalisation", "semantics": "Identification des concepts métier",
@@ -83,6 +83,8 @@ class PipelineOptions:
     max_backtracks: int = 300
     weights: dict[str, float] = field(default_factory=dict)
     choices: list[str] = field(default_factory=list)  # modèle manuel
+    engine_params: dict[str, Any] = field(default_factory=dict)  # paramètres des moteurs à scores (factory.get_scorer)
+    beam: int = 0  # > 0 : beam search de cette largeur à la place des tirages (dérivations finales re-classées)
     semantic_search: Callable[[str, Any], list[dict[str, Any]]] | None = None
 
 
@@ -181,11 +183,14 @@ def semantic_gaps(question: str, context: dict[str, Any], ast: dict[str, Any] | 
     gaps: list[dict[str, Any]] = []
     project: list[Any] = []
     groups: list[Any] = []
+    sorts: list[Any] = []
     tables: set[str] = set()
     node = rel
     while node is not None:
         if isinstance(node, P.Project):
             project += list(node.cols)
+        elif isinstance(node, P.Sort):
+            sorts.append(node)
         elif isinstance(node, P.Group):
             groups.append(node)
         elif isinstance(node, (P.Scan, P.Join)):
@@ -216,6 +221,15 @@ def semantic_gaps(question: str, context: dict[str, Any], ast: dict[str, Any] | 
         elif g.key is not None and g.key.qualified not in mentioned:
             gaps.append({"kind": "guess", "fragment": "regroupement", "column": g.key.qualified,
                          "message": f"regroupement par {g.key.qualified}, colonne non nommée dans la question"})
+    # « le produit le plus cher » : colonne de tri ni nommée, ni désignée par le superlatif (« youngest » -> age)
+    hints = {((c.get("normalized_value") or {}).get("hint") or "").lower() for c in context.get("candidates", [])
+             if c["type"] == "ORDER"} - {""}
+    for srt in sorts:
+        col = srt.col
+        hinted = any(h in col.column.lower() for h in hints)
+        if col.qualified not in mentioned and not hinted and alternatives(None) > 1:
+            gaps.append({"kind": "guess", "fragment": "tri", "column": col.qualified,
+                         "message": f"tri par {col.qualified}, colonne non nommée dans la question"})
     # colonnes à afficher : attributs nommés avant la première entité (« les noms des clients »), ou valeurs
     # connues ; un attribut qui suit l'entité (« clients ayant passé une commande ») qualifie une condition
     table_starts = [c["start"] for c in cands if c["type"] == "TABLE"]
@@ -672,9 +686,24 @@ class QuestionPipeline:
         seen: set[str] = set()
         last_error: GenerationError | None = None
         t = time.perf_counter()
+        if opts.beam > 0:
+            runs = []  # le faisceau remplace glouton + tirages
+            try:
+                from .decision.search import beam_search
+                model = build_factory(opts.model, opts.weights, ctx, True, opts.neural_id, opts.choices,
+                                      opts.engine_params)(opts.seed)
+                for k, (state, steps, _logp) in enumerate(beam_search(engine, grammar, model, opts.beam)):
+                    key = "|".join(a.id for a in state.history)
+                    if key not in seen:
+                        seen.add(key)
+                        derivations.append(self._evaluate(k, k == 0, grammar, state, steps, 0, env, ctx))
+                        derivations[-1]["decision_model"] = model
+            except (LimitsError, TransitionError, ProviderError, ValueError) as e:
+                res["error"] = f"{type(e).__name__}: {e}"
         for k, (seed, greedy) in enumerate(runs):
             try:
-                factory = build_factory(opts.model, opts.weights, ctx, greedy, opts.neural_id, opts.choices)
+                factory = build_factory(opts.model, opts.weights, ctx, greedy, opts.neural_id, opts.choices,
+                                        opts.engine_params)
                 model = factory(seed)
                 state, steps, backtracks = run_derivation(engine, grammar, model, opts.max_backtracks)
             except GenerationError as e:

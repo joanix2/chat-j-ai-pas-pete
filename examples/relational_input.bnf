@@ -3,8 +3,8 @@
 # Produit le même AST que examples/relational.bnf (même compilateur SQL), plus `BetweenDates` : période
 # semi-ouverte, début inclus et fin exclue (`start <= colonne < end_exclusive`).
 @start Query
-@drop "(" ")" "," "SCAN" "JOIN" "FILTER" "PROJECT" "DISTINCT" "SUMMARY" "GROUP" "AND" "OR" "BETWEENDATES" "COUNT" "*"
-@collapse Query Body Source Pred
+@drop "(" ")" "," "SCAN" "JOIN" "FILTER" "PROJECT" "DISTINCT" "SUMMARY" "GROUP" "AND" "OR" "BETWEENDATES" "COUNT" "*" "SORT" "LIMIT"
+@collapse Query Body Source Pred Shown
 
 Query ::= Body
 
@@ -13,6 +13,15 @@ Body ::= Source(s) [4]
        | "DISTINCT" "(" Proj(s) ")" [1] -> Distinct
        | "SUMMARY" "(" Source(s) "," Agg(s) ")" [3] -> Summary
        | "GROUP" "(" Source(s) "," @input.columns(s) as k "," Agg(s) ")" [1] -> Group
+       | Sorted(s) [1]
+       | "LIMIT" "(" SortedL(s) "," @input.order_limits as n where unused() ")" [1] -> Limit
+
+# Tri demandé par la question (« ordered by age », « in descending order ») ; avec limite pour un superlatif
+# (« the youngest singer » -> ORDER BY age ASC LIMIT 1) ou « top 3 ». Le sens vient de la question, la colonne
+# d'un indice du superlatif, d'une colonne nommée ou, à défaut, du choix du modèle parmi les colonnes de la relation.
+Sorted(?s) ::= "SORT" "(" Shown(s) "," @input.sort_columns(s) as c "," @input.unlimited_orderings as d where unused() ")" -> Sort
+SortedL(?s) ::= "SORT" "(" Shown(s) "," @input.sort_columns(s) as c "," @input.limited_orderings as d where unused() ")" -> Sort
+Shown(?s) ::= Proj(s) [2] | Source(s) [1]
 
 Proj(?s) ::= "PROJECT" "(" Source(s) "," Cols(s) ")" -> Project
 
@@ -24,6 +33,8 @@ Rel(?s) ::= "SCAN" "(" @input.tables as t where unused() ")" @relational.scan(t)
 
 Cols(s) ::= @input.columns(s) as c1 -> Columns
           | @input.columns(s) as c1 "," @input.columns(s) as c2 where differs(c1) -> Columns
+          | @input.columns(s) as c1 "," @input.columns(s) as c2 where differs(c1) "," @input.columns(s) as c3 where differs(c1, c2) -> Columns
+          | @input.columns(s) as c1 "," @input.columns(s) as c2 where differs(c1) "," @input.columns(s) as c3 where differs(c1, c2) "," @input.columns(s) as c4 where differs(c1, c2, c3) -> Columns
 
 Pred(s) ::= Cmp(s) [10]
           | "AND" "(" Cmp(s) "," Cmp(s) ")" [1] -> And

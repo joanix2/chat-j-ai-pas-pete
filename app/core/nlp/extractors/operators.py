@@ -170,4 +170,110 @@ def lexicon_spans(text: str, language: str) -> list[tuple[int, int]]:
     for patterns in AGGREGATIONS.get(language, AGGREGATIONS["fr"]).values():
         for p in patterns:
             out += [(m.start(), m.end()) for m in regex.finditer(p, text, FLAGS) if m.end() > m.start()]
+    lang = language if language in SUPERLATIVES else "en"
+    for p in [_w(x[0]) for x in SUPERLATIVES[lang]] + [_w(x[0]) for x in EXPLICIT_ORDER[lang]]:
+        out += [(m.start(), m.end()) for m in regex.finditer(p, text, FLAGS) if m.end() > m.start()]
     return sorted(set(out))
+
+
+# -- ordre et limite (ORDER BY / LIMIT) ----------------------------------------------------------------------------
+# Superlatif : sens du tri, LIMIT 1 implicite au singulier, indice de colonne facultatif (« youngest » -> age).
+# (motif, sens, indice de colonne). Les tournures explicites (« in descending order ») n'impliquent pas de limite.
+SUPERLATIVES: dict[str, list[tuple[str, str, str | None]]] = {
+    "en": [(r"youngest", "ASC", "age"), (r"oldest", "DESC", "age"), (r"highest", "DESC", None),
+           (r"largest", "DESC", None), (r"biggest", "DESC", None), (r"greatest", "DESC", None),
+           (r"most", "DESC", None), (r"maximum", "DESC", None), (r"lowest", "ASC", None), (r"smallest", "ASC", None),
+           (r"least", "ASC", None), (r"fewest", "ASC", None), (r"minimum", "ASC", None), (r"cheapest", "ASC", None),
+           (r"most\s+expensive", "DESC", None), (r"longest", "DESC", None), (r"shortest", "ASC", None),
+           (r"heaviest", "DESC", "weight"), (r"lightest", "ASC", "weight"), (r"tallest", "DESC", "height"),
+           (r"earliest", "ASC", None), (r"latest", "DESC", None), (r"most\s+recent(?:ly)?", "DESC", None),
+           (r"newest", "DESC", None), (r"best", "DESC", None), (r"worst", "ASC", None)],
+    "fr": [(r"plus\s+jeunes?", "ASC", "age"), (r"plus\s+(?:âgé|vieux|vieil)(?:e|es|s)?", "DESC", "age"),
+           (r"plus\s+(?:grand|élevé|haut|gros|cher|important|long)(?:e|es|s)?", "DESC", None),
+           (r"plus\s+(?:petit|bas|faible|court)(?:e|es|s)?", "ASC", None), (r"moins\s+cher(?:e|es|s)?", "ASC", None),
+           (r"(?:le|la|les)\s+plus\s+d(?:e|')", "DESC", None), (r"(?:le|la|les)\s+moins\s+d(?:e|')", "ASC", None),
+           (r"plus\s+récent(?:e|es|s)?", "DESC", None), (r"plus\s+ancien(?:ne|nes|s)?", "ASC", None),
+           (r"maximum", "DESC", None), (r"minimum", "ASC", None), (r"meilleur(?:e|es|s)?", "DESC", None)],
+}
+EXPLICIT_ORDER: dict[str, list[tuple[str, str]]] = {
+    "en": [(r"(?:in\s+)?descending(?:\s+order)?|descendingly|from\s+(?:the\s+)?(?:highest|largest|oldest|most|"
+            r"biggest|latest)\s+to\s+(?:the\s+)?\w+|(?:in\s+)?reverse\s+(?:alphabetical\s+)?order", "DESC"),
+           (r"(?:in\s+)?ascending(?:\s+order)?|ascendingly|(?:in\s+)?alphabetical(?:\s+order)?|alphabetically|"
+            r"lexicographic(?:al)?(?:ly)?|from\s+(?:the\s+)?(?:lowest|smallest|youngest|least|earliest)\s+to\s+"
+            r"(?:the\s+)?\w+", "ASC"),
+           (r"(?:ordered|sorted|ranked|arranged|order|sort|rank)\s+(?:them\s+|the\s+results?\s+)?by", "ASC")],
+    "fr": [(r"(?:par\s+)?ordre\s+décroissant|décroissant(?:e|es|s)?|du\s+plus\s+\w+\s+au\s+plus\s+\w+", "DESC"),
+           (r"(?:par\s+)?ordre\s+(?:croissant|alphabétique)|croissant(?:e|es|s)?|alphabétiquement", "ASC"),
+           (r"(?:trié|classé|ordonné|rangé)(?:e|es|s)?\s+par", "ASC")],
+}
+_TOP = {"en": r"(?:top|first|last)\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten)",
+        "fr": r"(?:les\s+)?(\d+|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+(?:premiers?|premières?|derniers?|"
+              r"dernières?)"}
+_SELECTS_ROW = {"en": r"(?:with|has|have|had|having|of|by|whose\s+\w+\s+is|is|are|was)\s+(?:the\s+)?$|"
+                      r"(?:the|which|who)\s+$",
+                "fr": r"(?:avec|ayant|a|ont|dont\s+\w+\s+est)\s+(?:le|la|les)\s+$|(?:le|la|les)\s+\w+\s+(?:le|la|les)\s+$"}
+_ASKS_VALUE = {"en": r"\b(?:what|how\s+\w+)\s+(?:is|are|was|were)\s+the\s+$",
+               "fr": r"\b(?:quel(?:le)?s?|combien)\s+(?:est|sont|était)\s+(?:le|la|les)\s+$"}
+_WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
+          "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "sept": 7, "huit": 8, "neuf": 9, "dix": 10}
+
+
+class OrderingExtractor(BaseExtractor):
+    """Demandes de tri et de limite. Un superlatif au singulier (« the youngest singer ») implique LIMIT 1 ; une
+    tournure explicite (« in descending order of age », « trié par nom ») n'implique aucune limite ; « top 3 » fixe la
+    limite. Le sens d'un tri explicite l'emporte sur le sens par défaut de « ordered by » (croissant).
+
+    Un superlatif peut aussi être un agrégat (« the highest age » -> MAX) : les deux lectures sont émises sur le même
+    fragment ; la grammaire et le modèle de décision tranchent (aucune n'est écartée ici)."""
+
+    name = "OrderingExtractor"
+    produces = ("ORDER",)
+    description = "Tri (ORDER BY) et limite (LIMIT) : superlatifs, ordre croissant / décroissant, « top N »."
+
+    def extract(self, document: Document, context: ExtractionContext) -> list[SymbolCandidate]:
+        text, lang = document.text, context.language if context.language in SUPERLATIVES else "en"
+        out: list[SymbolCandidate] = []
+        explicit = []
+        for pattern, direction in EXPLICIT_ORDER[lang]:
+            for m in regex.finditer(_w(pattern), text, FLAGS):
+                explicit.append((m.start(), m.end(), direction))
+        # « ordered by age in descending order » : un seul tri, de sens DESC
+        if explicit:
+            dirs = {d for s, e, d in explicit if not regex.match(r"(?:ordered|sorted|ranked|arranged|order|sort|rank|"
+                                                                  r"trié|classé|ordonné|rangé)", text[s:e], FLAGS)}
+            direction = "DESC" if "DESC" in dirs else "ASC"
+            s0 = min(s for s, _, _ in explicit)
+            e0 = max(e for _, e, _ in explicit)
+            # fragment = première tournure (les suivantes sont absorbées par la même demande de tri)
+            first = min(explicit)
+            out.append(document.candidate(
+                type="ORDER", start=first[0], end=first[1], source="lexicon", extractor=self.name,
+                normalized_value={"direction": direction, "limit": None, "hint": None, "explicit": True},
+                metadata={"phrase": text[s0:e0]}))
+        top = regex.search(_w(_TOP[lang]), text, FLAGS)
+        n_top = None
+        if top:
+            g = top.group(1).lower()
+            n_top = int(g) if g.isdigit() else _WORDS.get(g)
+        for pattern, direction, hint in SUPERLATIVES[lang]:
+            for m in regex.finditer(_w(pattern), text, FLAGS):
+                if any(s <= m.start() < e for s, e, _ in explicit):
+                    continue  # « from the oldest to the youngest » : déjà une tournure explicite
+                # « the stadium with the highest capacity », « the singer who has the most… » : le superlatif choisit
+                # une ligne (tri + limite) ; « what is the highest capacity » reste un agrégat (MAX). Le rang
+                # l'emporte alors sur l'agrégation concurrente du même fragment.
+                before = text[max(0, m.start() - 40):m.start()]
+                # « what is the maximum capacity » demande une valeur agrégée, pas une ligne
+                selects_row = (bool(regex.search(_SELECTS_ROW[lang], before, FLAGS))
+                               and not regex.search(_ASKS_VALUE[lang], before, FLAGS))
+                out.append(document.candidate(
+                    type="ORDER", start=m.start(), end=m.end(), source="lexicon", extractor=self.name,
+                    status="hypothesis" if hint is None else "certain",
+                    normalized_value={"direction": direction, "limit": n_top or 1, "hint": hint, "explicit": False},
+                    metadata={"phrase": text[m.start():m.end()], **({"rank_hint": 1} if selects_row else {})}))
+        if top and not any(c.normalized_value.get("limit") for c in out):
+            out.append(document.candidate(
+                type="ORDER", start=top.start(), end=top.end(), source="lexicon", extractor=self.name,
+                normalized_value={"direction": "DESC", "limit": n_top, "hint": None, "explicit": False},
+                metadata={"phrase": top.group(0)}))
+        return out
