@@ -1,0 +1,14 @@
+# Logique propositionnelle (priorités : ¬ > ∧ > ∨ > →)
+# weights: {"Implication#1": 3, "Disjunction#1": 3, "Conjunction#1": 3, "Negation#1": 3}
+@start Formula
+@drop "→" "∨" "∧" "¬" "(" ")"
+@collapse Formula Implication Disjunction Conjunction Negation Atom
+
+Formula     ::= Implication
+Implication ::= Disjunction "→" Implication -> Implies | Disjunction
+Disjunction ::= Conjunction "∨" Disjunction -> Or | Conjunction
+Conjunction ::= Negation "∧" Conjunction -> And | Negation
+Negation    ::= "¬" Negation -> Not | Atom
+Atom        ::= Variable | Constant | "(" Formula ")"
+Variable    ::= "p" | "q" | "r"
+Constant    ::= "⊤" | "⊥"

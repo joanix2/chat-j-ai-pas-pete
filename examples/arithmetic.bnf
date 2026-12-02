@@ -1,0 +1,15 @@
+# Expressions arithmétiques (récursion à droite, parenthèses, négation)
+# weights: {"Expr#2": 4, "Term#2": 4, "Factor#0": 4, "Factor#1": 3}
+@start Expr
+@drop "+" "-" "*" "/" "(" ")"
+@collapse Expr Term Factor
+
+Expr     ::= Term "+" Expr -> Add
+           | Term "-" Expr -> Sub
+           | Term
+Term     ::= Factor "*" Term -> Mul
+           | Factor "/" Term -> Div
+           | Factor
+Factor   ::= Number | Variable | "(" Expr ")" | "-" Factor -> Neg
+Number   ::= "0" | "1" | "2" | "3" | "7" | "42"
+Variable ::= "x" | "y"

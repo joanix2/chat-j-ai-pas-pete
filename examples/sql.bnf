@@ -1,0 +1,13 @@
+# Requêtes SQL simplifiées (SELECT ... FROM ... [WHERE ...])
+@start Query
+@drop "SELECT" "FROM" "WHERE" "AND"
+@collapse Condition
+
+Query      ::= "SELECT" Attribute "FROM" Table Condition -> Select
+Table      ::= "Customers" | "Orders"
+Attribute  ::= "id" | "name" | "amount"
+Condition  ::= "WHERE" Predicate | ""
+Predicate  ::= Attribute Comparator Value -> Compare
+             | Attribute Comparator Value "AND" Predicate -> And
+Comparator ::= "=" | ">" | "<" | "LIKE"
+Value      ::= "100" | "'Paris'"

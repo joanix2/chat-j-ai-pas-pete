@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="fr" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Grammar Playground</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+  <script src="{{ url_for('static', path='js/vendor/d3.min.js') }}"></script>
+  <script>
+    document.documentElement.dataset.theme = localStorage.getItem("gp-theme") ||
+      (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  </script>
+</head>
+<body>
+  <header id="topbar">
+    <div class="brand">Grammar Playground <small>v{{ version }}</small></div>
+    <label>Exemple <select id="example-select"></select></label>
+    <label>Symbole initial <select id="start-select"></select></label>
+    <div class="spacer"></div>
+    <span id="compile-status" class="status">…</span>
+    <button id="theme-toggle" title="Basculer thème clair / sombre">Thème</button>
+  </header>
+
+  <div id="workspace">
+    <div id="top-row">
+      <section class="panel" id="panel-left">
+        <div class="panel-title">Grammaire (BNF)</div>
+        <div id="editor">
+          <div id="gutter"></div>
+          <textarea id="grammar-input" spellcheck="false" wrap="off" aria-label="Éditeur de grammaire"></textarea>
+        </div>
+        <details id="gen-settings" open>
+          <summary>Génération</summary>
+          <form id="gen-form" autocomplete="off">
+            <label>Nombre d'arbres <input type="number" id="p-count" min="1" max="200" value="5"></label>
+            <label>Graine (vide = aléatoire) <input type="number" id="p-seed" min="0" placeholder="aléatoire"></label>
+            <label>Profondeur max <input type="number" id="p-depth" min="0" max="200" value="12"></label>
+            <label>Nœuds max <input type="number" id="p-nodes" min="1" max="2000" value="200"></label>
+            <label class="wide">Pondérations (JSON, clé = identifiant de production)
+              <textarea id="p-weights" spellcheck="false" placeholder='{"Table#0": 3, "Value#1": 0.5}'></textarea>
+            </label>
+            <div class="row wide">
+              <button type="submit" class="primary" id="btn-generate">Générer</button>
+              <button type="button" id="btn-manual" title="Construire un arbre action par action via l'API de transition">Dérivation manuelle</button>
+            </div>
+            <div class="row wide">
+              <button type="button" id="btn-export-json">Export JSON</button>
+              <button type="button" id="btn-export-jsonl">Export JSONL</button>
+              <label class="check"><input type="checkbox" id="p-include-grammar" checked> inclure la grammaire</label>
+            </div>
+          </form>
+        </details>
+      </section>
+
+      <div class="resizer v" data-resize="left" role="separator" aria-orientation="vertical"></div>
+
+      <section class="panel" id="panel-center">
+        <div class="toolbar">
+          <button id="view-static" class="active" title="Graphe statique des dépendances grammaticales">Dépendances</button>
+          <button id="view-dynamic" title="Réseau dynamique des actions de dérivation (suit le pas à pas)">Actions</button>
+          <span class="sep"></span>
+          <label class="info">Accessibles <select id="reach-dir">
+            <option value="out">sortants</option><option value="in">entrants</option><option value="none">aucun</option>
+          </select></label>
+          <span class="sep"></span>
+          <button id="graph-fit">Ajuster</button>
+          <button id="graph-relayout" title="Relancer la disposition (libère les nœuds épinglés)">Réorganiser</button>
+          <span class="info" id="graph-info"></span>
+        </div>
+        <svg id="graph-svg" class="viz"></svg>
+        <div id="graph-inspector"></div>
+        <div class="legend">
+          <div><span class="l-nt"></span>non-terminal</div>
+          <div><span class="l-prod"></span>production (alternative)</div>
+          <div><span class="l-term"></span>terminal</div>
+          <div><span class="l-rec"></span>transition récursive</div>
+        </div>
+      </section>
+
+      <div class="resizer v" data-resize="right" role="separator" aria-orientation="vertical"></div>
+
+      <section class="panel" id="panel-right">
+        <div class="toolbar">
+          <button id="tab-derivation" class="active">Dérivation</button>
+          <button id="tab-ast">AST</button>
+          <span class="sep"></span>
+          <button id="tree-prev" title="Arbre précédent">◀</button>
+          <span class="info" id="tree-nav">0 / 0</span>
+          <button id="tree-next" title="Arbre suivant">▶</button>
+          <span class="sep"></span>
+          <button id="tree-expand" title="Déplier tout">+</button>
+          <button id="tree-collapse" title="Replier tout">−</button>
+          <button id="tree-fit">Ajuster</button>
+        </div>
+        <div id="step-bar">
+          <button id="step-first" title="Début">⏮</button>
+          <button id="step-prev" title="Étape précédente">◀</button>
+          <button id="step-play" title="Lecture">▶</button>
+          <button id="step-next" title="Étape suivante">▶|</button>
+          <button id="step-last" title="Fin (arbre complet)">⏭</button>
+          <input type="range" id="step-range" min="0" max="0" value="0" aria-label="Étape">
+          <span id="step-label">–</span>
+        </div>
+        <svg id="tree-svg" class="viz"></svg>
+        <div id="tree-inspector"><span class="muted">Sélectionner un nœud pour l'inspecter.</span></div>
+      </section>
+    </div>
+
+    <div class="resizer h" data-resize="bottom" role="separator" aria-orientation="horizontal"></div>
+
+    <section class="panel" id="panel-bottom">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="expression">Expression</button>
+        <button class="tab" data-tab="json">JSON</button>
+        <button class="tab" data-tab="trajectory">Trajectoire</button>
+        <button class="tab" data-tab="diagnostics">Diagnostics <span class="count" id="diag-count">0</span></button>
+      </div>
+      <div class="tab-content active" id="tab-expression">
+        <div id="expression-big"><span class="muted">Aucune génération.</span></div>
+        <ol id="expr-list"></ol>
+      </div>
+      <div class="tab-content" id="tab-json">
+        <div class="json-tools">
+          <select id="json-kind">
+            <option value="tree">Arbre de dérivation</option>
+            <option value="ast">AST normalisé</option>
+            <option value="generation">Génération complète</option>
+          </select>
+          <button id="json-copy">Copier</button>
+        </div>
+        <pre id="json-view"></pre>
+      </div>
+      <div class="tab-content" id="tab-trajectory"></div>
+      <div class="tab-content" id="tab-diagnostics"></div>
+    </section>
+  </div>
+
+  <script type="module" src="{{ url_for('static', path='js/app.js') }}"></script>
+</body>
+</html>
