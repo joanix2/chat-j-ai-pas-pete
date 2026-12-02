@@ -5,8 +5,9 @@ from typing import Any, Callable, Sequence
 
 from .heuristic import HeuristicDecisionModel
 from .models import DecisionModel, ManualDecisionModel, RandomDecisionModel, WeightedDecisionModel
+from .backbones import READERS
 
-MODEL_NAMES = ("random", "weighted", "heuristic", "liquid", "manual", "neural")
+MODEL_NAMES = ("random", "weighted", "heuristic", *READERS, "manual", "neural")
 
 MODEL_INFO: dict[str, dict[str, Any]] = {
     "random": {"label": "RandomDecisionModel", "conditioned": False,
@@ -18,6 +19,9 @@ MODEL_INFO: dict[str, dict[str, Any]] = {
     "liquid": {"label": "LiquidReaderDecisionModel", "conditioned": True,
                "description": "Lecteur gelé LFM2.5-Encoder-230M (Liquid AI) + tête de choix sur les actions autorisées "
                               "(style Laya/Jev) : probabilités calibrées, ensemble conforme (alpha 0.01 par décision), abstention."},
+    "camembert": {"label": "CamemBERTReaderDecisionModel", "conditioned": True,
+                  "description": "Lecteur français CamemBERT gelé + tête apprise sur les actions autorisées ; "
+                                 "supervision par programmes attendus, calibration et abstention."},
     "manual": {"label": "ManualDecisionModel", "conditioned": False,
                "description": "Suite d'identifiants d'actions fournie par l'utilisateur (construction manuelle)."},
     "neural": {"label": "NeuralDecisionModel", "conditioned": True,
@@ -39,9 +43,9 @@ def build_factory(name: str, weights: dict[str, float] | None = None, input_cont
         return lambda seed: HeuristicDecisionModel(input_context, seed=seed, greedy=greedy)
     if name == "manual":
         return lambda seed: ManualDecisionModel(choices)
-    if name == "liquid":
+    if name in READERS:
         from . import reader
-        return reader.factory(input_context, greedy)
+        return reader.factory(input_context, greedy, profile=name)
     if name == "neural":
         from . import learned
         return learned.factory(neural_id, input_context, greedy)
@@ -60,9 +64,9 @@ def describe_models() -> list[dict[str, Any]]:
             info["available"] = bool(trained)
             info["reason"] = None if trained else "aucun modèle entraîné (onglet Décision > Benchmark / entraînement)"
             info["trained"] = trained
-        elif name == "liquid":
+        elif name in READERS:
             from .reader import available
 
-            info["available"], info["reason"] = available()
+            info["available"], info["reason"] = available(name)
         out.append(info)
     return out

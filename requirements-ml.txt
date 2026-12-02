@@ -8,6 +8,7 @@ lightgbm>=4.0       # expérience B
 scikit-learn>=1.4
 
 # Encodeurs de texte (non installés par défaut) :
-# transformers>=5.0            # encodeur Liquid AI LFM2.5 : modèle de décision « liquid » et recherche sémantique
-#                              (téléchargement explicite : huggingface-cli download LiquidAI/LFM2.5-Encoder-230M)
+# transformers>=5.0            # lecteurs Liquid AI / CamemBERT ; pip install 'transformers>=5.0' sentencepiece
+# sentencepiece>=0.2           # tokenizer CamemBERT
+#                              (téléchargement explicite : reader_train --reader camembert --allow-download)
 # sentence-transformers>=2.6   # encodeur Sentence Transformers

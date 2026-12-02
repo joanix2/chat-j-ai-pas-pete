@@ -27,6 +27,7 @@ setQuestionProvider(() => $("p-question").value);
 
 const S = {
   examples: [],
+  models: [],
   start: null, // symbole initial choisi explicitement (sinon : @start / première règle)
   compiled: null,
   rules: new Map(),
@@ -399,7 +400,7 @@ function renderSql() {
     if (comp.result) html += `<div class="section-title">Résultat (base du schéma actif, lecture seule)</div><div id="sql-result-table"></div>`;
     else if (!comp.execution_error) html += '<p class="muted">Non exécuté (cocher « exécuter le SQL »).</p>';
   }
-  if (S.mode === "generated" && S.result?.model && !["heuristic", "neural", "liquid"].includes(S.result.model))
+  if (S.mode === "generated" && S.result?.model && !S.models.find((m) => m.name === S.result.model)?.conditioned)
     html = `<div class="card" style="border-color:var(--warn)">Modèle non conditionné (${esc(S.result.model)}) : ce programme explore la grammaire, ce n'est pas une réponse à une question.</div>` + html;
   box.innerHTML = html;
   if (comp.result) new DataTable($("sql-result-table"), { name: "resultats", pageSize: 20 }).set(comp.result);
@@ -722,6 +723,7 @@ async function answerPipeline() {
 
 async function loadModels() {
   const m = await http.get("/api/decision/models");
+  S.models = m.models;
   const sel = $("p-model");
   const cur = sel.value;
   sel.innerHTML = m.models.filter((x) => x.name !== "manual").map((x) => `<option value="${x.name}" ${x.available ? "" : "disabled"} title="${esc(x.description)}">${esc(x.label)}${x.conditioned ? "" : " (non conditionné)"}${x.available ? "" : " — indisponible"}</option>`).join("");

@@ -1,16 +1,24 @@
-"""Entraînement du modèle de décision « lecteur Liquid » (voir `reader.py`).
+"""Entraînement du modèle de décision « lecteur gelé » (voir `reader.py`), **sans modèle enseignant**.
 
-    python -m app.core.decision.reader_train [--epochs 80] [--out data/models/liquid_reader.pt]
+    python -m app.core.decision.reader_train [--synthetic 150] [--out data/models/liquid_reader.pt]
 
-Protocole (corpus `neurosymbolic_benchmark/`, domaines disjoints entre splits) :
-- `train`      : trajectoires de l'heuristique gardées **seulement si le résultat exécuté est exact** ; 20 % des groupes
-                 de questions sont mis de côté pour l'arrêt anticipé ;
-- `validation` : calibration uniquement (température, seuil conforme, seuil hors domaine) ;
-- `test`       : jamais lu ici (évaluation par `app.benchmarks`, modèle `liquid`).
+Étiquettes : pour chaque question, l'oracle (`oracle.py`) explore toutes les dérivations de la grammaire et marque,
+à chaque décision, les actions qui mènent encore au programme attendu. Programmes attendus :
+- corpus `neurosymbolic_benchmark/` (s'il est présent) : AST de référence de chaque question ;
+- questions synthétiques (`QuestionFactory`) : AST (ou valeur) construit avec la question.
+
+Domaines (disjoints) :
+- entraînement : domaines `train` du corpus + schéma d'exemple `library` ;
+- calibration (température, seuil conforme, seuil hors domaine) : domaine `validation` du corpus ; sans corpus,
+  une part des questions `library` mise de côté ;
+- jamais lus ici : domaines `test` du corpus et schéma `ecommerce` de l'espace de travail (questions libres).
+20 % des groupes de questions d'entraînement servent à l'arrêt anticipé. Les groupes de calibration sont
+eux-mêmes séparés entre ajustement de température et estimation du quantile.
 """
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import random
 import tempfile
@@ -21,95 +29,132 @@ from typing import Any
 
 import numpy as np
 
-from ...benchmarks.corpus import Corpus
-from ...benchmarks.evaluate import CorpusEvaluator, rows_equal
 from ...config import settings
-from ...core.pipeline import PipelineOptions, _compiled
-from ..nlp.models import NLPConfig
-from ..providers.registry import Context
-from ..transition import TransitionEngine
+from .oracle import BudgetExceeded, label_question
 from .questions import QuestionFactory
-from .reader import (ALPHA, DEFAULT_MODEL, DEFAULT_REVISION, Calibration, LiquidReader, ReaderBundle, ReaderHead,
+from .backbones import READERS, reader_spec
+from .reader import (ALPHA, Calibration, FrozenReader, ReaderBundle, ReaderHead,
                      StepFeatures, checkpoint_path, conformal_qhat, fit_temperature, option_text, question_text)
 
-
-def gold_examples(evaluator: CorpusEvaluator, split: str) -> list[dict[str, Any]]:
-    """Exemples du corpus : étiquette **or** (le résultat exécuté doit égaler les lignes attendues)."""
-    return [{"question": ex["question"], "schema_id": ex["schema_id"], "reference_date": ex["reference_date"],
-             "group": ex["group_id"], "expected_rows": ex["expected_rows"], "label": "gold"}
-            for ex in evaluator.corpus.examples(split)]
-
-
-def silver_examples(evaluator: CorpusEvaluator, split: str, n: int, tmp: Path, envs: dict[str, Any],
-                    seed: int) -> list[dict[str, Any]]:
-    """Questions synthétiques (`QuestionFactory`) sur les **domaines du split** : étiquette **argent** (l'heuristique doit
-    répondre « fiable » avec un résultat non vide ; aucune comparaison à une vérité terrain)."""
+# -- exemples ----------------------------------------------------------------------------------------------------
+def corpus_examples(evaluator: Any, split: str, tmp: Path, envs: dict[str, Any]) -> list[dict[str, Any]]:
     out = []
-    for schema_id in sorted({ex["schema_id"] for ex in evaluator.corpus.examples(split)}):
-        env = evaluator._env(schema_id, tmp, envs)
-        for e in env.schema.entities:  # valeurs d'exemple tirées de la base (le corpus n'en fournit pas)
-            for a in e.attributes:
-                vals = env.values.get(f"{e.name}.{a.name}") or []
-                if vals and not a.examples:
-                    a.examples = [v for v in vals if isinstance(v, str) and 2 <= len(v) <= 30][:6]
-        ref = next(ex["reference_date"] for ex in evaluator.corpus.examples(split) if ex["schema_id"] == schema_id)
-        for q in QuestionFactory(env.schema, seed).sample(n, typos=0.15):
-            out.append({"question": q.text, "schema_id": schema_id, "reference_date": ref,
-                        "group": f"{schema_id}.{q.template}", "expected_rows": None, "label": "silver"})
+    for ex in evaluator.corpus.examples(split):
+        env = evaluator._env(ex["schema_id"], tmp, envs)
+        out.append({"question": ex["question"], "env": env, "ref": date.fromisoformat(ex["reference_date"]),
+                    "gold": ex["ast"], "value": None, "grammar": "relational_input", "group": ex["group_id"],
+                    "source": "corpus"})
     return out
 
 
-def collect(evaluator: CorpusEvaluator, examples: list[dict[str, Any]], grammars: list[tuple[str, str]], tmp: Path,
-            envs: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, int]]:
-    """Questions -> étapes de décision de la trajectoire enseignante, gardée seulement si elle est vérifiée."""
-    out, stats = [], {"questions": 0, "verified_gold": 0, "accepted_silver": 0, "steps": 0, "choice_steps": 0}
-    for ex in examples:
-        stats["questions"] += 1
-        env = evaluator._env(ex["schema_id"], tmp, envs)
-        nlp = NLPConfig(reference_date=date.fromisoformat(ex["reference_date"]), timezone="Europe/Paris")
-        opts = PipelineOptions(model="heuristic", grammars=grammars, nlp_config=nlp, max_rows=10_000,
-                               max_depth=settings.max_depth, max_nodes=settings.max_nodes,
-                               max_backtracks=settings.max_backtracks)
-        r = evaluator.pipeline.answer(ex["question"], env, opts)
-        res = r.get("result") or {}
-        if ex["label"] == "gold":
-            if not (res.get("kind") == "table" and rows_equal(res.get("rows", []), ex["expected_rows"])):
-                continue
-            stats["verified_gold"] += 1
-        else:
-            if r["status"] != "answered" or not (res.get("kind") == "value" or res.get("rows")):
-                continue
-            stats["accepted_silver"] += 1
-        ctx = evaluator.pipeline.analyze(ex["question"], env, nlp).context
-        sources: dict[str, Any] = {"schema": env.schema, "input": ctx, "database": env.database}
-        engine = TransitionEngine(Context(sources, limit=200), settings.max_depth, settings.max_nodes)
-        grammar = _compiled(dict(grammars)[r["grammar"]]).require_ok()
-        state = engine.initial_state(grammar)
+def synthetic_examples(env: Any, n: int, seed: int, ref: date) -> list[dict[str, Any]]:
+    """Questions synthétiques sur le schéma de `env` ; valeurs d'exemple complétées depuis la base si besoin."""
+    for e in env.schema.entities:
+        for a in e.attributes:
+            vals = (env.values or {}).get(f"{e.name}.{a.name}") or []
+            if vals and not a.examples:
+                a.examples = [v for v in vals if isinstance(v, str) and 2 <= len(v) <= 30][:6]
+    return [{"question": q.text, "env": env, "ref": ref, "gold": q.gold, "value": q.value, "grammar": q.grammar,
+             "group": f"{env.schema.name}.{q.template}", "template": q.template, "source": "synthétique"}
+            for q in QuestionFactory(env.schema, seed, ref).sample(n, typos=0.15)]
+
+
+def library_env() -> Any:
+    from ...core.pipeline import Environment
+    from ...schema.examples import library_schema
+    from .dataset import schema_values
+
+    schema = library_schema()
+    return Environment(schema=schema, values=schema_values(schema))
+
+
+def collect(nlp: Any, examples: list[dict[str, Any]], grammars: dict[str, str], budget: int,
+            ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Exemples -> décisions étiquetées par l'oracle (ensembles d'actions correctes)."""
+    out = []
+    stats: dict[str, Any] = {"questions": len(examples), "labelled": 0, "not_reachable": 0, "budget": 0,
+                             "decisions": 0, "by_source": collections.Counter(),
+                             "rejected_templates": collections.Counter()}
+    started = time.perf_counter()
+    for index, ex in enumerate(examples):
+        if index % 25 == 0:
+            print(f"oracle : {index}/{len(examples)} questions, {stats['labelled']} étiquetées, "
+                  f"{stats['budget']} hors budget ({time.perf_counter() - started:.1f} s)", flush=True)
+        env = ex["env"]
+        try:
+            ctx, res = label_question(nlp, ex["question"], env.schema, env.values, ex["ref"], grammars[ex["grammar"]],
+                                      gold=ex["gold"], value=ex["value"], max_depth=settings.max_depth,
+                                      max_nodes=settings.max_nodes, budget=budget, database=env.database)
+        except BudgetExceeded:
+            stats["budget"] += 1
+            continue
+        if not res.found:
+            stats["not_reachable"] += 1
+            stats["rejected_templates"][ex.get("template") or ex["group"].split(".", 1)[-1]] += 1
+            continue
         feat = StepFeatures(ctx)
-        steps = []
-        for aid in r["trajectory"]:
-            actions = engine.available_actions(state)
-            ids = [a.id for a in actions]
-            y = ids.index(aid)
-            if len(actions) > 1:
-                steps.append({"texts": [option_text(state, a) for a in actions], "sym": feat(state, actions),
-                              "y": y})
-            state = engine.transition(state, actions[y])
-            stats["steps"] += 1
-        stats["choice_steps"] += len(steps)
-        out.append({"group": ex["group"], "label": ex["label"], "question": question_text(ctx), "steps": steps})
+        steps = [{"texts": [option_text(s.state, a) for a in s.actions], "sym": feat(s.state, s.actions),
+                  "good": s.good} for s in res.decisions()]
+        stats["labelled"] += 1
+        stats["decisions"] += len(steps)
+        stats["by_source"][ex["source"]] += 1
+        out.append({"group": ex["group"], "source": ex["source"], "question": question_text(ctx), "steps": steps})
+    stats["by_source"] = dict(stats["by_source"])
+    stats["rejected_templates"] = dict(stats["rejected_templates"])
     return out, stats
 
 
-class Encoded:
-    """Tenseurs d'un ensemble d'étapes (questions et options lues une fois par l'encodeur gelé)."""
+# -- tenseurs ------------------------------------------------------------------------------------------------------
+def question_key(item: dict[str, Any]) -> str:
+    return " ".join(item["question"].casefold().split())
 
-    def __init__(self, items: list[dict[str, Any]], reader: LiquidReader, ablate: bool = False):
+
+def split_groups(items: list[dict[str, Any]], rng: random.Random, fraction: float,
+                 purpose: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Sépare des familles entières ; les familles partageant une question restent dans le même split."""
+    groups = sorted({it["group"] for it in items})
+    parent = {g: g for g in groups}
+
+    def root(g: str) -> str:
+        while parent[g] != g:
+            parent[g] = parent[parent[g]]
+            g = parent[g]
+        return g
+
+    seen: dict[str, str] = {}
+    for it in items:
+        key, group = question_key(it), it["group"]
+        if key in seen:
+            a, b = sorted((root(group), root(seen[key])))
+            parent[b] = a
+        else:
+            seen[key] = group
+    components = sorted({root(g) for g in groups})
+    if len(components) < 2:
+        raise ValueError(f"{purpose} : au moins deux groupes de questions sont nécessaires")
+    rng.shuffle(components)
+    held = set(components[:max(1, min(len(components) - 1, int(len(components) * fraction)))])
+    return ([it for it in items if root(it["group"]) not in held],
+            [it for it in items if root(it["group"]) in held])
+
+
+def fit_center(reader: FrozenReader, items: list[dict[str, Any]]) -> np.ndarray:
+    """Le centrage est appris exclusivement sur les questions et options du jeu d'ajustement."""
+    texts = sorted({t for it in items for s in it["steps"] for t in s["texts"]})
+    vectors = [reader.tokens(it["question"]) for it in items]
+    if texts:
+        vectors.append(reader.pooled(texts))
+    return np.concatenate(vectors).mean(0)
+
+
+class Encoded:
+    """Décisions d'un ensemble de questions (questions et options lues une fois par l'encodeur gelé)."""
+
+    def __init__(self, items: list[dict[str, Any]], reader: FrozenReader, ablate: bool = False):
         import torch
 
         self.rows = [(qi, s) for qi, it in enumerate(items) for s in it["steps"]]
         self.q = [torch.from_numpy(reader.tokens(it["question"])) for it in items]
-        self.items = items
         self.reader = reader
         self.ablate = ablate  # ablation : lecteur remplacé par des zéros (mesure de ce qu'apporte l'encodeur)
 
@@ -125,7 +170,7 @@ class Encoded:
         opt = torch.zeros(len(rows), N, H)
         sym = torch.zeros(len(rows), N, rows[0][1]["sym"].shape[1])
         omask = torch.zeros(len(rows), N, dtype=torch.bool)
-        y = torch.zeros(len(rows), dtype=torch.long)
+        good = torch.zeros(len(rows), N, dtype=torch.bool)
         for b, (qi, s) in enumerate(rows):
             q = self.q[qi]
             qtok[b, : len(q)] = q
@@ -134,11 +179,18 @@ class Encoded:
             opt[b, :n] = torch.from_numpy(self.reader.pooled(s["texts"]))
             sym[b, :n] = torch.from_numpy(s["sym"])
             omask[b, :n] = True
-            y[b] = s["y"]
+            good[b, s["good"]] = True
         if self.ablate:
             qtok.zero_()
             opt.zero_()
-        return qtok, qmask, opt, sym, omask, y
+        return qtok, qmask, opt, sym, omask, good
+
+
+def set_loss(logits: Any, good: Any) -> Any:
+    """-log P(une action correcte) = logsumexp(toutes) - logsumexp(bonnes)."""
+    import torch
+
+    return (torch.logsumexp(logits, -1) - torch.logsumexp(logits.masked_fill(~good, float("-inf")), -1)).mean()
 
 
 def logits_of(head: Any, data: Encoded) -> list[np.ndarray]:
@@ -149,8 +201,7 @@ def logits_of(head: Any, data: Encoded) -> list[np.ndarray]:
     with torch.no_grad():
         for i in range(0, len(data.rows), 128):
             idx = list(range(i, min(i + 128, len(data.rows))))
-            qtok, qmask, opt, sym, omask, _ = data.batch(idx)
-            z = head(qtok, qmask, opt, sym, omask)
+            z = head(*data.batch(idx)[:5])
             for b, j in enumerate(idx):
                 out.append(z[b, : len(data.rows[j][1]["texts"])].numpy().astype(np.float64))
     return out
@@ -161,9 +212,9 @@ def softmax(z: np.ndarray, t: float = 1.0) -> np.ndarray:
     return e / e.sum()
 
 
-def ece(probs: list[np.ndarray], ys: list[int], bins: int = 10) -> float:
+def ece(probs: list[np.ndarray], goods: list[list[int]], bins: int = 10) -> float:
     conf = np.array([p.max() for p in probs])
-    hit = np.array([int(np.argmax(p) == y) for p, y in zip(probs, ys)])
+    hit = np.array([int(int(np.argmax(p)) in g) for p, g in zip(probs, goods)])
     total = 0.0
     for lo in np.linspace(0, 1, bins, endpoint=False):
         m = (conf > lo) & (conf <= lo + 1 / bins)
@@ -172,53 +223,95 @@ def ece(probs: list[np.ndarray], ys: list[int], bins: int = 10) -> float:
     return float(total)
 
 
+# -- entraînement -----------------------------------------------------------------------------------------------
 def train(args: argparse.Namespace) -> dict[str, Any]:
     import torch
-    from torch.nn import functional as F
 
+    from ...benchmarks.corpus import Corpus
+    from ...benchmarks.evaluate import CorpusEvaluator
     from ...services import example_grammar, pipeline
 
+    if not 0 < args.alpha < 1:
+        raise ValueError("alpha doit être dans ]0, 1[")
+    if (min(args.epochs, args.patience, args.batch, args.dim, args.budget) < 1
+            or args.lr <= 0 or args.max_length < 2 or args.synthetic < 0):
+        raise ValueError("hyperparamètres d'entraînement invalides")
+    reference_date = date.fromisoformat(args.reference_date)
+    spec = reader_spec(args.reader, args.revision, args.backend)
+    profile = next((name for name, s in READERS.items() if s.model == spec.model), None)
+    if not args.out and profile is None:
+        raise ValueError("un lecteur personnalisé nécessite --out (chemin du checkpoint)")
     torch.manual_seed(args.seed)
     rng = random.Random(args.seed)
-    corpus = Corpus(settings.benchmark_dir).require()
-    evaluator = CorpusEvaluator(corpus, pipeline(), example_grammar)
-    grammars = [(g, example_grammar(g)) for g in settings.question_grammars]
+    grammars = {g: example_grammar(g) for g in ("relational_input", "arithmetic_input")}
     t0 = time.perf_counter()
+    corpus = Corpus(settings.benchmark_dir)
+    lib = library_env()
     with tempfile.TemporaryDirectory(prefix="gp-reader-") as tmp:
         envs: dict[str, Any] = {}
         try:
-            train_ex = gold_examples(evaluator, "train")
-            cal_ex = gold_examples(evaluator, "validation")
-            if args.synthetic:
-                train_ex += silver_examples(evaluator, "train", args.synthetic, Path(tmp), envs, args.seed)
-                cal_ex += silver_examples(evaluator, "validation", args.synthetic, Path(tmp), envs, args.seed + 1)
-            train_items, train_stats = collect(evaluator, train_ex, grammars, Path(tmp), envs)
-            cal_items, cal_stats = collect(evaluator, cal_ex, grammars, Path(tmp), envs)
+            train_ex = synthetic_examples(lib, args.synthetic, args.seed, reference_date)
+            cal_ex: list[dict[str, Any]] = []
+            if corpus.available and not args.no_corpus:
+                evaluator = CorpusEvaluator(corpus, pipeline(), example_grammar)
+                train_ex += corpus_examples(evaluator, "train", Path(tmp), envs)
+                cal_ex += corpus_examples(evaluator, "validation", Path(tmp), envs)
+                for split, target, k in (("train", train_ex, 0), ("validation", cal_ex, 100)):
+                    rows = corpus.examples(split)
+                    for i, sid in enumerate(sorted({ex["schema_id"] for ex in rows})):
+                        ref = date.fromisoformat(next(ex["reference_date"] for ex in rows if ex["schema_id"] == sid))
+                        target += synthetic_examples(envs[sid], args.synthetic, args.seed + k + i + 1, ref)
+            else:  # sans corpus : une part de `library` sert à la calibration
+                train_ex, cal_ex = split_groups(train_ex, rng, 0.25, "calibration")
+            nlp = pipeline()
+            train_items, train_stats = collect(nlp, train_ex, grammars, args.budget)
+            cal_items, cal_stats = collect(nlp, cal_ex, grammars, args.budget)
         finally:
             for env in envs.values():
                 env.database.dispose()
-    print(f"trajectoires : train {train_stats} ; calibration {cal_stats} ({time.perf_counter() - t0:.1f} s)")
+    print(f"oracle : train {json.dumps(train_stats, ensure_ascii=False)}\n"
+          f"         calibration {json.dumps(cal_stats, ensure_ascii=False)} ({time.perf_counter() - t0:.1f} s)")
 
-    reader = LiquidReader(args.reader, args.revision)
+    # Les domaines ont parfois le même vocabulaire (« lieux »). Préserver le jeu de calibration
+    # externe et retirer les doublons textuels du seul jeu d'entraînement, sans consulter le test.
+    calibration_questions = {question_key(it) for it in cal_items}
+    clean_train = [it for it in train_items if question_key(it) not in calibration_questions]
+    train_stats["excluded_calibration_duplicates"] = len(train_items) - len(clean_train)
+    train_items = clean_train
+    print(f"séparation : {train_stats['excluded_calibration_duplicates']} doublons de calibration retirés "
+          "de l'entraînement", flush=True)
+    # Les quatre partitions restent disjointes par famille, même sans corpus externe.
+    fit_items, dev_items = split_groups(train_items, rng, 0.2, "validation")
+    temperature_items, cal_items = split_groups(cal_items, rng, 0.5, "température / quantile")
+    partitions = {"fit": fit_items, "dev": dev_items, "temperature": temperature_items, "conformal": cal_items}
+    for name, items in partitions.items():
+        if not any(it["steps"] for it in items):
+            raise ValueError(f"partition {name} sans décision étiquetée ; augmenter les données ou le budget oracle")
+    names = list(partitions)
+    for i, name in enumerate(names):
+        for other in names[i + 1:]:
+            if ({it["group"] for it in partitions[name]} & {it["group"] for it in partitions[other]}
+                    or {question_key(it) for it in partitions[name]} & {question_key(it) for it in partitions[other]}):
+                raise ValueError(f"fuite de données entre {name} et {other} (groupe ou question en commun)")
+
+    reader = FrozenReader(spec.model, spec.revision, allow_download=args.allow_download,
+                          backend=spec.backend, max_length=args.max_length)
     t1 = time.perf_counter()
-    texts = sorted({t for it in train_items + cal_items for s in it["steps"] for t in s["texts"]})
+    all_items = [it for items in partitions.values() for it in items]
+    texts = sorted({t for it in all_items for s in it["steps"] for t in s["texts"]})
     reader.pooled(texts)
-    for it in train_items + cal_items:
+    for it in all_items:
         reader.tokens(it["question"])
-    print(f"lecture gelée : {len(texts)} options, {len(train_items) + len(cal_items)} questions "
+    print(f"lecture gelée : {len(texts)} options, {len(all_items)} questions "
           f"({time.perf_counter() - t1:.1f} s)")
 
-    groups = sorted({it["group"] for it in train_items})
-    rng.shuffle(groups)
-    held = set(groups[: max(1, len(groups) // 5)])
-    fit = Encoded([it for it in train_items if it["group"] not in held], reader, args.ablate_reader)
-    dev = Encoded([it for it in train_items if it["group"] in held], reader, args.ablate_reader)
+    fit = Encoded(fit_items, reader, args.ablate_reader)
+    dev = Encoded(dev_items, reader, args.ablate_reader)
+    temperature_data = Encoded(temperature_items, reader, args.ablate_reader)
     cal = Encoded(cal_items, reader, args.ablate_reader)
 
     head = ReaderHead(reader.dim, args.dim)
-    # centrage : moyenne des plongements lus à l'entraînement (options + jetons des questions)
-    train_vecs = np.concatenate([reader.pooled(texts)] + [reader.tokens(it["question"]) for it in train_items])
-    head.mu.copy_(torch.from_numpy(train_vecs.mean(0)))
+    head.mu.copy_(torch.from_numpy(fit_center(reader, fit_items)))
     opt = torch.optim.AdamW(head.parameters(), lr=args.lr, weight_decay=1e-3)
     best, best_state, bad, history = -1.0, None, 0, []
     order = list(range(len(fit.rows)))
@@ -227,16 +320,17 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         rng.shuffle(order)
         total = 0.0
         for i in range(0, len(order), args.batch):
-            qtok, qmask, o, sym, omask, y = fit.batch(order[i:i + args.batch])
-            loss = F.cross_entropy(head(qtok, qmask, o, sym, omask), y)
+            qtok, qmask, o, sym, omask, good = fit.batch(order[i:i + args.batch])
+            loss = set_loss(head(qtok, qmask, o, sym, omask), good)
             opt.zero_grad()
             loss.backward()
             torch.nn.utils.clip_grad_norm_(head.parameters(), 1.0)
             opt.step()
-            total += loss.item() * len(y)
+            total += loss.item() * len(good)
         z = logits_of(head, dev)
-        acc = float(np.mean([int(np.argmax(l) == s["y"]) for l, (_, s) in zip(z, dev.rows)])) if dev.rows else 0.0
+        acc = float(np.mean([int(int(np.argmax(l)) in s["good"]) for l, (_, s) in zip(z, dev.rows)])) if dev.rows else 0.0
         history.append({"epoch": epoch, "loss": round(total / max(len(order), 1), 4), "dev_choice_accuracy": round(acc, 4)})
+        print(f"époque {epoch}/{args.epochs} : loss={history[-1]['loss']:.4f}, validation={acc:.4f}", flush=True)
         if acc > best + 1e-9:
             best, bad = acc, 0
             best_state = {k: v.detach().clone() for k, v in head.state_dict().items()}
@@ -248,14 +342,14 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     head.eval()
     print(f"meilleure exactitude de choix (groupes mis de côté) : {best:.4f} ; époques : {len(history)}")
 
-    # calibration (split `validation`, domaines jamais vus à l'entraînement)
+    # calibration : l'étiquette est un ensemble ; non-conformité = 1 - max p(action correcte)
     z = logits_of(head, cal)
-    ys = [s["y"] for _, s in cal.rows]
-    T = fit_temperature(z, ys)
+    goods = [s["good"] for _, s in cal.rows]
+    T = fit_temperature(logits_of(head, temperature_data), [s["good"] for _, s in temperature_data.rows])
     raw = [softmax(l) for l in z]
     probs = [softmax(l, T) for l in z]
-    qhat = conformal_qhat([p[y] for p, y in zip(probs, ys)], args.alpha)
-    calib = Calibration(temperature=T, qhat=qhat, alpha=args.alpha, n=len(ys))
+    qhat = conformal_qhat([max(p[i] for i in g) for p, g in zip(probs, goods)], args.alpha)
+    calib = Calibration(temperature=T, qhat=qhat, alpha=args.alpha, n=len(goods))
     sets = [calib.prediction_set(p) for p in probs]
     mu = head.mu.numpy()
 
@@ -263,14 +357,14 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         v = v - mu
         return v / max(float(np.linalg.norm(v)), 1e-9)
 
-    train_q = np.stack([unit(reader.pooled([it["question"]])[0]) for it in train_items])
+    train_q = np.stack([unit(reader.pooled([it["question"]])[0]) for it in fit_items])
     sims = [float((train_q @ unit(reader.pooled([it["question"]])[0])).max()) for it in cal_items]
     calib.ood_threshold = float(np.quantile(sims, 0.05)) if sims else -1.0
     calib.metrics = {
-        "calibration_steps": len(ys),
-        "choice_accuracy": round(float(np.mean([int(np.argmax(p) == y) for p, y in zip(probs, ys)])), 4),
-        "ece_before": round(ece(raw, ys), 4), "ece_after": round(ece(probs, ys), 4),
-        "set_coverage": round(float(np.mean([y in s for s, y in zip(sets, ys)])), 4),
+        "calibration_decisions": len(goods),
+        "choice_accuracy": round(float(np.mean([int(int(np.argmax(p)) in g) for p, g in zip(probs, goods)])), 4),
+        "ece_before": round(ece(raw, goods), 4), "ece_after": round(ece(probs, goods), 4),
+        "set_coverage": round(float(np.mean([bool(set(s) & set(g)) for s, g in zip(sets, goods)])), 4),
         "mean_set_size": round(float(np.mean([len(s) for s in sets])), 3),
         "singleton_rate": round(float(np.mean([len(s) == 1 for s in sets])), 4),
         "empty_set_rate": round(float(np.mean([len(s) == 0 for s in sets])), 4),
@@ -278,11 +372,18 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
     print("calibration :", json.dumps({"temperature": round(T, 3), "qhat": round(qhat, 4), **calib.metrics}))
 
     meta = {"trained_at": time.strftime("%Y-%m-%d %H:%M"), "train": train_stats, "calibration": cal_stats,
-            "dev_choice_accuracy": round(best, 4), "history": history, "params_head": sum(p.numel() for p in head.parameters()),
-            "reader": args.reader, "revision": args.revision, "dim": args.dim, "seed": args.seed, "ablate_reader": args.ablate_reader,
-            "teacher": "HeuristicDecisionModel, trajectoires vérifiées par le résultat exécuté"}
-    bundle = ReaderBundle(head, calib, args.reader, args.revision, train_q.astype(np.float32), meta)
-    out = Path(args.out) if args.out else checkpoint_path()
+            "dev_choice_accuracy": round(best, 4), "history": history,
+            "params_head": sum(p.numel() for p in head.parameters()), "reader": reader.name,
+            "revision": reader.revision, "backend": reader.backend, "max_length": reader.max_length,
+            "reference_date": args.reference_date,
+            "partitions": {name: {"questions": len(items), "groups": sorted({it["group"] for it in items}),
+                                   "decisions": sum(len(it["steps"]) for it in items)}
+                           for name, items in partitions.items()},
+            "dim": args.dim, "seed": args.seed, "ablate_reader": args.ablate_reader,
+            "labels": "oracle : dérivations dont l'AST égale le programme attendu (aucun modèle enseignant)"}
+    bundle = ReaderBundle(head, calib, reader.name, reader.revision, train_q.astype(np.float32), meta,
+                          reader.backend, reader.max_length)
+    out = Path(args.out) if args.out else checkpoint_path(profile)
     bundle.save(out)
     print(f"enregistré : {out} ({out.stat().st_size / 1e6:.2f} Mo, tête {meta['params_head']} paramètres)")
     return {"meta": meta, "calibration": calib.__dict__}
@@ -290,8 +391,12 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--reader", default=DEFAULT_MODEL)
-    ap.add_argument("--revision", default=DEFAULT_REVISION)
+    ap.add_argument("--reader", default="liquid", help="liquid, camembert, dépôt HF ou chemin local")
+    ap.add_argument("--revision", default=None, help="révision du lecteur (celle du profil si omise)")
+    ap.add_argument("--backend", choices=("auto", "lfm2"), default=None)
+    ap.add_argument("--max-length", type=int, default=128)
+    ap.add_argument("--allow-download", action="store_true", help="autoriser le téléchargement du lecteur")
+    ap.add_argument("--reference-date", default=settings.reference_date().isoformat())
     ap.add_argument("--dim", type=int, default=96)
     ap.add_argument("--epochs", type=int, default=80)
     ap.add_argument("--patience", type=int, default=12)
@@ -299,9 +404,10 @@ def main() -> None:
     ap.add_argument("--lr", type=float, default=2e-3)
     ap.add_argument("--alpha", type=float, default=ALPHA)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--budget", type=int, default=5000, help="dérivations complètes explorées au plus par question")
+    ap.add_argument("--synthetic", type=int, default=150, help="questions synthétiques par domaine")
+    ap.add_argument("--no-corpus", action="store_true", help="n'utilise pas le corpus même s'il est présent")
     ap.add_argument("--out", default=None)
-    ap.add_argument("--synthetic", type=int, default=120,
-                    help="questions synthétiques (étiquette argent) par domaine d'entraînement/calibration ; 0 = corpus seul")
     ap.add_argument("--ablate-reader", action="store_true", help="ablation : sans l'encodeur (zéros à sa place)")
     train(ap.parse_args())
 

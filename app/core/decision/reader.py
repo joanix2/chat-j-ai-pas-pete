@@ -1,20 +1,15 @@
-"""Modèle de décision « lecteur Liquid » : encodeur LFM2.5 gelé + petite tête de choix calibrée (style Laya / Jev).
+"""Lecteur gelé interchangeable (Liquid AI / CamemBERT) + tête de décision apprise.
 
-    lecteur gelé   : LiquidAI/LFM2.5-Encoder-230M (bidirectionnel, 229 M paramètres, jamais réentraîné)
-    entrées        : états cachés des jetons de la question ; un texte par option autorisée (« Cmp → GT (plus de) ») ;
-                     caractéristiques symboliques de l'étape et de l'option (`features.Featurizer`)
-    tête           : projection partagée 1024 -> d, similarité option/jetons (max et moyenne), MLP -> un score par
-                     option ; softmax **sur les seules actions autorisées par le moteur** (une passe par décision)
-    calibration    : température ajustée sur un jeu de calibration distinct de l'entraînement
-    conformal      : seuil q̂ (alpha = 0.01 par décision) ; ensemble de prédiction = options de probabilité >= 1 - q̂ ;
-                     plus d'une option dans l'ensemble -> **abstention** (le pipeline passe en « partiel » et demande)
-    hors domaine   : similarité de la question aux questions d'entraînement ; sous le seuil -> « non lié » (signalé)
+La tête score les actions autorisées à partir de la question, des descriptions des options et de l'état
+symbolique. L'oracle de dérivation fournit les ensembles d'actions correctes depuis les programmes attendus.
+Aucun score heuristique ne sert d'entrée ou d'étiquette au lecteur.
 
-Les étiquettes d'entraînement sont des trajectoires de l'heuristique **vérifiées par le résultat** (le SQL exécuté
-redonne les lignes attendues du corpus) : c'est de l'imitation filtrée, pas une supervision humaine décision par décision.
-Le modèle s'entraîne avec `python -m app.core.decision.reader_train` ; le fichier produit est
-`<GP_DATA_DIR>/models/liquid_reader.pt` (hors git). Sans ce fichier ou sans `transformers`, le modèle est indisponible
-et le dit (aucun repli silencieux).
+Température et quantile sont ajustés sur des groupes distincts. Un ensemble vide ou multiple déclenche
+une abstention. La couverture observée sur les états de l'oracle n'est pas une garantie de justesse SQL
+sur une nouvelle trajectoire ou un nouveau domaine.
+
+Entraînement : `python -m app.core.decision.reader_train --reader liquid|camembert`.
+Poids locaux par défaut ; absence de checkpoint ou d'encodeur signalée sans repli heuristique.
 """
 from __future__ import annotations
 
@@ -30,28 +25,31 @@ import numpy as np
 
 from ..transition import Action, State
 from .features import D_DIM, S_DIM, Featurizer, symbolic_summary
-from .heuristic import ENTITY_SEMANTICS, HeuristicDecisionModel, _effective_label
+from .facts import ENTITY_SEMANTICS, effective_label, question_facts
 from .models import DecisionModel, _require
+from .backbones import READERS, reader_spec
 
-DEFAULT_MODEL = "LiquidAI/LFM2.5-Encoder-230M"
-DEFAULT_REVISION = "0b649ad0c684378b03d4d8304f7577a662ab89bc"  # révision dont le code distant a été relu
+DEFAULT_MODEL = READERS["liquid"].model
+DEFAULT_REVISION = READERS["liquid"].revision
 REL_DIM = 16
 SYM_DIM = D_DIM + S_DIM + D_DIM + REL_DIM + 16  # option ; étape courante ; action précédente ; faits ; résumé
-ALPHA = 0.01  # par décision ; une question compte ~8 décisions : ~8 % au plus par question (borne de l'union)
+ALPHA = 0.01  # cible par décision ; ne constitue pas une garantie de justesse SQL
 
 
-def available() -> tuple[bool, str | None]:
+def available(profile: str = "liquid") -> tuple[bool, str | None]:
     if importlib.util.find_spec("torch") is None or importlib.util.find_spec("transformers") is None:
         return False, "paquets torch/transformers absents (pip install -r requirements-ml.txt)"
-    if not checkpoint_path().is_file():
-        return False, "modèle non entraîné (python -m app.core.decision.reader_train)"
+    if not checkpoint_path(profile).is_file():
+        return False, f"modèle non entraîné (python -m app.core.decision.reader_train --reader {profile})"
     return True, None
 
 
-def checkpoint_path() -> Path:
+def checkpoint_path(profile: str = "liquid") -> Path:
     from ...config import settings
 
-    return settings.models_dir / "liquid_reader.pt"
+    if profile not in READERS:
+        raise ValueError(f"profil de lecteur inconnu : {profile}")
+    return settings.models_dir / f"{profile}_reader.pt"
 
 
 # -- lecteur gelé ----------------------------------------------------------------------------------------------
@@ -68,16 +66,42 @@ def load_lfm2(name: str = DEFAULT_MODEL, revision: str | None = DEFAULT_REVISION
     return tok, body.to(device).eval()
 
 
-class LiquidReader:
+def load_encoder(name: str, revision: str | None = None, allow_download: bool = False,
+                 device: str = "cpu", backend: str | None = None) -> tuple[Any, Any]:
+    spec = reader_spec(name, revision, backend)
+    if spec.backend == "lfm2":
+        return load_lfm2(spec.model, spec.revision, allow_download, device)
+    from transformers import AutoModel, AutoTokenizer
+
+    kw = {"revision": spec.revision, "trust_remote_code": False, "local_files_only": not allow_download}
+    return (AutoTokenizer.from_pretrained(spec.model, **kw),
+            AutoModel.from_pretrained(spec.model, **kw).to(device).eval())
+
+
+class FrozenReader:
     """Encodeur gelé avec cache par texte : états des jetons (questions) et moyenne masquée (options)."""
 
-    def __init__(self, name: str = DEFAULT_MODEL, revision: str | None = DEFAULT_REVISION,
-                 allow_download: bool = False, device: str = "cpu", max_length: int = 64):
+    def __init__(self, name: str = DEFAULT_MODEL, revision: str | None = None,
+                 allow_download: bool = False, device: str = "cpu", max_length: int = 64,
+                 backend: str | None = None):
         import torch
 
         self._torch = torch
-        self.tokenizer, self.model = load_lfm2(name, revision, allow_download, device)
-        self.name, self.revision, self.device, self.max_length = name, revision, device, max_length
+        if max_length < 2:
+            raise ValueError("max_length doit être >= 2")
+        spec = reader_spec(name, revision, backend)
+        self.tokenizer, self.model = load_encoder(spec.model, spec.revision, allow_download, device, spec.backend)
+        self.model.requires_grad_(False)
+        self.name = spec.model
+        self.revision = getattr(self.model.config, "_commit_hash", None) or spec.revision
+        if self.revision is None and not Path(spec.model).is_dir():
+            # Certaines versions de Transformers n'exposent plus _commit_hash dans la configuration.
+            from huggingface_hub import try_to_load_from_cache
+
+            cached = try_to_load_from_cache(spec.model, "config.json")
+            if isinstance(cached, str) and Path(cached).parent.parent.name == "snapshots":
+                self.revision = Path(cached).parent.name
+        self.backend, self.device, self.max_length = spec.backend, device, max_length
         self.dim = int(self.model.config.hidden_size)
         self._pooled: dict[str, np.ndarray] = {}
         self._tokens: dict[str, np.ndarray] = {}
@@ -110,16 +134,21 @@ class LiquidReader:
             return self._tokens[text]
 
 
-_READERS: dict[tuple[str, str | None], LiquidReader] = {}
+LiquidReader = FrozenReader  # compatibilité avec les clients du premier lecteur
+
+_READERS: dict[tuple[Any, ...], FrozenReader] = {}
 _READERS_LOCK = threading.Lock()
 
 
-def shared_reader(name: str = DEFAULT_MODEL, revision: str | None = DEFAULT_REVISION) -> LiquidReader:
-    """Un seul lecteur chargé par processus (≈ 1 Go en mémoire)."""
+def shared_reader(name: str = DEFAULT_MODEL, revision: str | None = None,
+                  backend: str | None = None, max_length: int = 64) -> FrozenReader:
+    """Un lecteur par configuration ; entraînement et inférence partagent la même troncature."""
+    spec = reader_spec(name, revision, backend)
+    key = (spec.model, spec.revision, spec.backend, max_length)
     with _READERS_LOCK:
-        if (name, revision) not in _READERS:
-            _READERS[(name, revision)] = LiquidReader(name, revision)
-        return _READERS[(name, revision)]
+        if key not in _READERS:
+            _READERS[key] = FrozenReader(spec.model, spec.revision, backend=spec.backend, max_length=max_length)
+        return _READERS[key]
 
 
 # -- textes lus par l'encodeur ------------------------------------------------------------------------------------
@@ -199,15 +228,19 @@ class Calibration:
 
 def conformal_qhat(true_probs: Sequence[float], alpha: float = ALPHA) -> float:
     """Quantile conforme (split conformal) des scores de non-conformité 1 - p(vraie option)."""
+    if not 0 < alpha < 1:
+        raise ValueError("alpha doit être dans ]0, 1[")
     s = np.sort(1.0 - np.asarray(true_probs, dtype=np.float64))
     n = len(s)
     if n == 0:
         return 1.0
-    k = min(n, math.ceil((n + 1) * (1 - alpha)))
+    k = math.ceil((n + 1) * (1 - alpha))
+    if k > n:  # trop peu de données : conserver toutes les options, pas le maximum empirique
+        return 1.0
     return float(s[k - 1])
 
 
-def fit_temperature(logits: Sequence[np.ndarray], ys: Sequence[int]) -> float:
+def fit_temperature(logits: Sequence[np.ndarray], ys: Sequence[int | Sequence[int]]) -> float:
     """Température minimisant la log-vraisemblance négative (recherche sur grille, robuste et sans gradient)."""
     best, best_t = float("inf"), 1.0
     for t in np.exp(np.linspace(math.log(0.2), math.log(5.0), 61)):
@@ -215,7 +248,10 @@ def fit_temperature(logits: Sequence[np.ndarray], ys: Sequence[int]) -> float:
         for z, y in zip(logits, ys):
             z = z / t
             z = z - z.max()
-            nll -= z[y] - math.log(np.exp(z).sum())
+            good = [y] if isinstance(y, (int, np.integer)) else list(y)
+            good_z = z[good]
+            peak = good_z.max()
+            nll -= peak + math.log(np.exp(good_z - peak).sum()) - math.log(np.exp(z).sum())
         if nll < best:
             best, best_t = nll, float(t)
     return best_t
@@ -229,13 +265,16 @@ class ReaderBundle:
     reader_revision: str | None
     train_questions: np.ndarray  # (n, H) plongements centrés-normalisés (détection hors domaine)
     meta: dict[str, Any]
+    reader_backend: str | None = None
+    reader_max_length: int = 64
 
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         torch.save({"state": self.head.state_dict(), "hidden": self.head.proj.in_features,
                     "d": self.head.proj.out_features, "calibration": self.calibration.__dict__,
                     "reader": self.reader_name, "revision": self.reader_revision,
-                    "train_questions": torch.from_numpy(self.train_questions), "meta": self.meta}, path)
+                    "train_questions": torch.from_numpy(self.train_questions), "meta": self.meta,
+                    "reader_backend": self.reader_backend, "reader_max_length": self.reader_max_length}, path)
 
     @classmethod
     def load(cls, path: Path) -> "ReaderBundle":
@@ -244,7 +283,8 @@ class ReaderBundle:
         head.load_state_dict(blob["state"])
         head.eval()
         return cls(head, Calibration(**blob["calibration"]), blob["reader"], blob["revision"],
-                   blob["train_questions"].numpy(), blob["meta"])
+                   blob["train_questions"].numpy(), blob["meta"], blob.get("reader_backend"),
+                   blob.get("reader_max_length", 64))
 
     def question_similarity(self, pooled: np.ndarray) -> float:
         mu = self.head.mu.numpy()
@@ -269,15 +309,16 @@ def load_bundle(path: Path | None = None) -> tuple[ReaderBundle, LiquidReader]:
             bundle = ReaderBundle.load(path)
             _BUNDLE[key] = (stamp, bundle)
         bundle = _BUNDLE[key][1]
-    return bundle, shared_reader(bundle.reader_name, bundle.reader_revision)
+    return bundle, shared_reader(bundle.reader_name, bundle.reader_revision,
+                                 bundle.reader_backend, bundle.reader_max_length)
 
 
 # -- modèle de décision -----------------------------------------------------------------------------------------
 class StepFeatures:
     """Caractéristiques symboliques d'une décision, sans nom de table ni de colonne : celles de `Featurizer`
     (option, étape, action précédente), des faits relationnels dépendant de l'état (jointures encore nécessaires,
-    rôle d'association nommé...) et le résumé symbolique de la question. Les faits sont ceux que lit l'heuristique ;
-    ici leurs poids sont appris au lieu d'être fixés à la main."""
+    rôle d'association nommé...) et le résumé symbolique de la question. Ce sont des faits (`facts.py`), pas des
+    préférences : leur poids dans le choix est appris."""
 
     def __init__(self, context: Mapping[str, Any]):
         self.context = dict(context)
@@ -287,7 +328,7 @@ class StepFeatures:
 
     def facts(self, state: State) -> dict[str, Any]:
         if self._facts is None:  # `needed_joins` lit le schéma de l'état ; le reste ne dépend que de la question
-            self._facts = HeuristicDecisionModel(self.context)._facts(state)
+            self._facts = question_facts(self.context, state)
         return self._facts
 
     def relational(self, state: State, a: Action, f: dict[str, Any]) -> np.ndarray:
@@ -295,7 +336,7 @@ class StepFeatures:
         if a.kind == "production":
             g = state.grammar.grammar
             prod = g.production(a.production_id or "")
-            label = _effective_label(state, prod)
+            label = effective_label(state, prod)
             low = label.lower()
             if low == "join":
                 done = sum(1 for h in state.history if h.kind == "production"
@@ -333,8 +374,8 @@ class StepFeatures:
                               axis=1).astype(np.float32)
 
 
-class LiquidReaderDecisionModel(DecisionModel):
-    """Choix typé parmi les actions autorisées, lu par l'encodeur Liquid ; probabilités calibrées, ensemble conforme."""
+class ReaderDecisionModel(DecisionModel):
+    """Choix appris parmi les actions autorisées, indépendant de l'architecture du lecteur."""
 
     name = "liquid"
     conditioned = True
@@ -400,11 +441,23 @@ class LiquidReaderDecisionModel(DecisionModel):
         return out
 
 
-def factory(input_context: Mapping[str, Any] | None, greedy: bool = False):
+LiquidReaderDecisionModel = ReaderDecisionModel  # ancien nom public
+
+
+def factory(input_context: Mapping[str, Any] | None, greedy: bool = False, profile: str = "liquid"):
     if input_context is None:
-        raise ValueError("le modèle lecteur Liquid a besoin du contexte symbolique de la question")
-    ok, why = available()
+        raise ValueError("le modèle lecteur a besoin du contexte symbolique de la question")
+    ok, why = available(profile)
     if not ok:
-        raise ValueError(f"modèle lecteur Liquid indisponible : {why}")
-    bundle, reader = load_bundle()
-    return lambda seed: LiquidReaderDecisionModel(bundle, reader, input_context, seed=seed, greedy=greedy)
+        raise ValueError(f"modèle lecteur {profile} indisponible : {why}")
+    try:
+        bundle, reader = load_bundle(checkpoint_path(profile))
+    except (OSError, ImportError, RuntimeError) as exc:
+        raise ValueError(f"modèle lecteur {profile} indisponible : {exc}") from exc
+
+    def build(seed: int) -> ReaderDecisionModel:
+        model = ReaderDecisionModel(bundle, reader, input_context, seed=seed, greedy=greedy)
+        model.name = profile
+        return model
+
+    return build

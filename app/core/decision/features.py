@@ -20,7 +20,7 @@ from typing import Any, Protocol, Sequence
 import numpy as np
 
 from ..transition import Action, State
-from .heuristic import ATTRIBUTE_INPUT_TYPES, PROVIDER_INPUT_TYPES, HeuristicDecisionModel
+from .facts import ATTRIBUTE_INPUT_TYPES, PROVIDER_INPUT_TYPES, question_facts, same_value
 
 S_DIM = 20
 D_DIM = 60
@@ -46,7 +46,7 @@ class QuestionEncoder(Protocol):
 
 def symbolic_summary(ctx: dict[str, Any]) -> np.ndarray:
     """Résumé de 16 valeurs du contexte symbolique (comptes bornés, indicateurs)."""
-    facts = HeuristicDecisionModel(ctx)._facts(None)  # type: ignore[arg-type]
+    facts = question_facts(ctx)
     cands = [c for c in ctx.get("candidates", []) if c.get("preferred")]
 
     def n(t: str) -> int:
@@ -91,7 +91,7 @@ class Featurizer:
     def __init__(self, context: dict[str, Any], encoder: QuestionEncoder | None = None):
         self.context = context
         self.encoder = encoder or HashingEncoder()
-        self._facts = HeuristicDecisionModel(context)._facts(None)  # type: ignore[arg-type]
+        self._facts = question_facts(context)
         self._z: np.ndarray | None = None
 
     @property
@@ -153,8 +153,7 @@ class Featurizer:
         elif c.kind == "aggregate":
             v[57] = 1.0 if c.name in f["aggs"] else 0.0
         elif c.kind == "value" and "value" in md:
-            from .heuristic import _same_value
-            v[58] = 1.0 if any(_same_value(md["value"], x) for x in f["values"]) else 0.0
+            v[58] = 1.0 if any(same_value(md["value"], x) for x in f["values"]) else 0.0
         return v
 
     def history(self, state: State) -> np.ndarray:

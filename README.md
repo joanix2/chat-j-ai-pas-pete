@@ -93,7 +93,7 @@ Toutes les positions sont affichées. L'onglet montre aussi les interprétations
 
 - **Éditeur de grammaire.** Il compile à la volée et affiche les diagnostics dans la marge.
 - **Graphes D3.** Le graphe statique montre les dépendances grammaticales. Le réseau dynamique des actions montre le nœud en cours, les actions autorisées et l'action choisie. Les actions interdites et leurs raisons apparaissent dans la trajectoire.
-- **Modèles interchangeables** : Random, Weighted, Heuristic, **Liquid** (lecteur LFM2.5 gelé + tête de choix calibrée, voir ci-dessous), Manual (dérivation pas à pas, avec les facteurs de l'heuristique) et Neural (seulement s'il existe un modèle entraîné : aucun réseau non entraîné n'est proposé).
+- **Modèles interchangeables** : Random, Weighted, Heuristic, **Liquid / CamemBERT** (lecteur gelé + tête de choix apprise, voir ci-dessous), Manual (dérivation pas à pas, avec les facteurs de l'heuristique) et Neural (seulement s'il existe un modèle entraîné : aucun réseau non entraîné n'est proposé).
 - **Génération.** Elle peut être libre, conditionnée par une question ou manuelle. Chaque décision affiche ses candidats et leurs probabilités. L'onglet montre l'arbre de dérivation et l'AST (D3), la compilation SQL, l'exécution et l'export des trajectoires (JSON / JSONL, marquées `ground_truth: false`). « Répondre » exécute le pipeline complet et rejoue la trajectoire retenue.
 - **Modèles & benchmark.**
   - Entraînement d'une politique à pointeur (MLP, GRU, LSTM, CfC, LTC, petit Transformer) sur les trajectoires de l'enseignant heuristique.
@@ -166,29 +166,100 @@ Le langage comprend les éléments suivants :
 
 Le moteur ne propose une action que si la dérivation peut encore se terminer dans les limites. Il détecte aussi les fournisseurs vides et applique les contraintes avant de soumettre les actions au modèle : un modèle ne peut pas produire d'action invalide.
 
-### Modèle de décision « lecteur Liquid » (`core/decision/reader.py`)
+### Modèle de décision à lecteur interchangeable (`core/decision/reader.py`)
 
-Inspiré de [Laya](https://github.com/nandhakishorm/laya) / Jev : un encodeur pré-entraîné **gelé** lit la question et
-les options, une petite tête choisit parmi les seules actions autorisées par le moteur, avec des probabilités calibrées
-et le droit de s'abstenir. Implémentation propre au projet (la bibliothèque `laya` n'est pas utilisée).
+La pipeline est : **texte français → analyse et liaison au schéma → état du graphe de transitions →
+choix neuronal parmi les actions autorisées → DSL / AST typé → validation → SQL paramétré → SQLite**.
+Le moteur définit les actions légales ; le modèle apprend leur pertinence. Les contraintes de types,
+les relations du schéma et la compilation restent symboliques.
 
-| Élément | Choix |
+Cette implémentation reprend le principe des choix typés de [Laya](https://github.com/nandhakishorm/laya)
+et de [Jev](https://typesafe.ai/blog/dont-call-it-a-decision-model). Elle n'utilise ni leurs poids ni leurs API.
+Un encodeur de texte seul n'est pas un modèle de décision : il faut entraîner la tête sur les transitions.
+
+| Élément | Implémentation |
 |---|---|
-| Lecteur | `LiquidAI/LFM2.5-Encoder-230M` (bidirectionnel, 229 M paramètres, révision épinglée `0b649ad`), jamais réentraîné. Le dépôt publie un MLM aux poids préfixés `lfm2.` : il est chargé par `AutoModelForMaskedLM` puis réduit à son corps (`AutoModel` donnerait des poids aléatoires). `trust_remote_code` : code distant relu (patch bidirectionnel de LFM2). |
-| Entrées d'une décision | états des jetons de la question corrigée ; un texte par option (« Cmp → GT (plus de) », « comparable_columns → Customers.city (TEXT) ») ; caractéristiques symboliques sans nom de schéma (`features.py`) et faits relationnels dépendant de l'état (jointures encore nécessaires, rôle nommé, « ou », « par », « sans doublons »…). Ce sont les faits que lit l'heuristique, mais leurs poids sont appris. |
-| Tête | projection partagée 1024 → 96 après centrage (les plongements bruts sont anisotropes : cosinus 0,75–0,92 entre phrases quelconques), similarité option/jetons (max, moyenne), MLP → un score par option, softmax sur le masque du moteur. 152 k paramètres, 2,3 Mo. |
-| Calibration | température ajustée sur un split de calibration distinct (domaine `formation`, jamais vu à l'entraînement). |
-| Ensemble conforme | split conformal, α = 0,01 **par décision** (une question compte ~8 décisions : ~8 % au plus par question). Ensemble vide ou de plusieurs options → **abstention** : statut `partial`, avertissement « le modèle de décision hésite » et question de clarification. |
-| Hors domaine | similarité de la question aux questions d'entraînement ; sous le 5ᵉ centile de la calibration → avertissement « à relire » (sans changer le statut). |
+| Lecteurs | Profils dans `backbones.py` : `liquid` (LFM2.5-Encoder-230M) et `camembert` (almanach/camembert-base). Dépôt, révision, backend et longueur sont configurables. |
+| Chargement | Liquid conserve son chargement MLM spécifique ; CamemBERT utilise `AutoModel` sans code distant. Aucun téléchargement par défaut. |
+| Entrées | Jetons de la question, descriptions des actions et caractéristiques de l'état / du schéma. Les règles lexicales de `facts.py` restent des caractéristiques conçues à la main, dont les poids sont appris. |
+| Tête | Projection depuis la dimension réelle du lecteur, interactions question/options et MLP partagé. Softmax uniquement sur les actions autorisées, sans vocabulaire de sorties lié aux tables. |
+| Supervision | `oracle.py` explore les dérivations et compare leur AST normalisé au programme attendu. Plusieurs actions correctes sont apprises ensemble par `-log P(actions correctes)`. Un budget épuisé entraîne le rejet de l'exemple. |
+| Partitions | Groupes distincts pour ajustement, arrêt anticipé, température et quantile. Le centrage ne lit que l'ajustement. Les groupes sont enregistrés avec le modèle. |
+| Abstention | Ensemble vide ou multiple → `partial` et demande de clarification. Un échantillon trop petit pour le rang conforme conserve toutes les options. |
+| Persistance | Checkpoints distincts `liquid_reader.pt` / `camembert_reader.pt`, avec révision résolue, backend et troncature. Les anciens checkpoints Liquid restent lisibles. |
 
-Entraînement : `python -m app.core.decision.reader_train` (≈ 1 min 20 sur CPU ; écrit `data/models/liquid_reader.pt`,
-hors git). Étiquettes :
-- **or** : les 162 questions `train` du corpus, trajectoire de l'heuristique gardée seulement si le résultat exécuté égale les lignes attendues (162/162) ;
-- **argent** : 360 questions synthétiques (`QuestionFactory`, gabarits ajoutés pour « ou », « entre », regroupement, ≠, arithmétique) sur les seuls domaines d'entraînement, gardées si l'heuristique répond `answered` avec un résultat non vide (248/360), **sans vérité terrain**.
+Pour entraîner puis sélectionner CamemBERT dans les onglets Chat / Décision ou avec `model="camembert"` :
 
-C'est donc de l'imitation filtrée de l'heuristique : le modèle ne peut pas, par construction, la dépasser sur ce qu'elle
-sait faire. Ce qu'il apporte : des probabilités calibrées, un critère d'abstention garanti statistiquement et une lecture
-du texte par un encodeur neuronal.
+```bash
+pip install -r requirements-ml.txt
+pip install 'transformers>=5.0' sentencepiece
+python -m app.core.decision.reader_train --reader camembert --allow-download --reference-date 2026-12-02
+# Même supervision et même tête pour comparer Liquid :
+python -m app.core.decision.reader_train --reader liquid --reference-date 2026-12-02
+```
+
+`--revision`, `--backend`, `--max-length`, `--out`, `--seed` et `--ablate-reader` permettent de fixer
+l'expérience. Pour un dépôt personnalisé, fournir `--out` ; `load_bundle(path)` le recharge ensuite.
+Le chat conserve son défaut heuristique tant qu'un lecteur entraîné n'est pas sélectionné explicitement.
+L'entraînement depuis le formulaire des politiques MLP/GRU/CfC reste une expérience séparée d'imitation
+heuristique ; la commande ci-dessus utilise l'oracle.
+
+[CamemBERT-base](https://huggingface.co/almanach/camembert-base) est spécialisé en français (110 M paramètres).
+[LFM2.5-Encoder-230M](https://huggingface.co/LiquidAI/LFM2.5-Encoder-230M) est multilingue, français inclus
+(environ 230 M). CamemBERT est donc une base de comparaison plus petite en nombre de paramètres,
+avec une première comparaison mesurée ci-dessous. Les critères de comparaison sur les mêmes partitions sont :
+exactitude SQL, taux de réponses fausses acceptées, abstention, latence p50/p95 et mémoire.
+
+**Limites statistiques :** les décisions d'une même question sont corrélées et les états rencontrés en
+inférence peuvent différer de ceux de l'oracle. Le seuil calculé ne garantit pas 99 % de requêtes SQL
+correctes. Les nouveaux domaines et formulations nécessitent une évaluation indépendante.
+
+### Comparaison mesurée après entraînement par oracle (2026-12-02)
+
+CamemBERT est téléchargé et entraîné : `data/models/camembert_reader.pt`, lecteur gelé
+`almanach/camembert-base` à la révision `a75967561c78f2aa81cc41045378d3b4ee25af9e`.
+La tête comporte 127 777 paramètres ; l'encodeur conserve ses 110 621 952 paramètres préentraînés.
+Choisir **CamemBERTReaderDecisionModel** dans Chat / Décision, ou envoyer `model="camembert"` à l'API.
+
+Les deux têtes ont été entraînées avec la même graine et les mêmes partitions : 571 questions / 3 998 décisions
+pour l'ajustement, 121 / 876 pour l'arrêt anticipé, 87 / 698 pour la température, 108 / 686 pour le quantile.
+L'oracle avait accepté 927 questions sur 966 ; 40 doublons textuels de calibration ont été retirés de
+l'entraînement. Les familles partageant une formulation restent ensemble lors du découpage train/dev.
+Aucun poids ni seuil n'a été retouché après examen du test.
+
+| Mesure | CamemBERT | Liquid réentraîné |
+|---|---:|---:|
+| Exactitude des choix en validation | 98,52 % | 99,20 % |
+| Résultats SQL exacts, test synthétique | 108/108 | 108/108 |
+| AST exacts normalisés, test | 108/108 | 108/108 |
+| Réponses acceptées (`answered`) | 70/108 | 73/108 |
+| Réponses partielles | 38/108 | 35/108 |
+| Réponses fausses acceptées | 0 | 0 |
+| Latence CPU p50 / p95 | 86,5 / 231,1 ms | 376,0 / 672,9 ms |
+| Pic RSS du processus complet | 1 196 Mo | 1 479,7 Mo |
+| Questions supplémentaires, résultat SQL exact | 8/10 | 7/10 |
+
+Protocole : CPU, 4 threads PyTorch, longueur maximale 128, une trajectoire gloutonne et six tirages,
+puis sélection et garde-fous du pipeline commun. Les modèles sont chargés avant la mesure ; les caches
+sont ceux de l'application. Un seul entraînement par encodeur : ces mesures ne démontrent pas une
+supériorité générale. Le corpus de test est synthétique et avait historiquement servi à concevoir des
+règles du moteur symbolique ; il n'est pas une évaluation indépendante de l'ensemble du système.
+
+Sur les questions supplémentaires, CamemBERT oublie deux filtres booléens « en stock » ; les deux
+réponses restent `partial`. Il produit aussi des `COUNT(id)` corrects que le garde-fou de colonne
+non demandée classe inutilement comme partiels. Les deux questions hors périmètre restent non fiables.
+Les résultats `partial` ne sont donc pas tous des abstentions du modèle neuronal.
+La référence heuristique existante réussit 108/108 questions du test et 10/10 questions supplémentaires,
+mais ses règles ont été historiquement ajustées sur ces familles de questions. Les lecteurs appris ne
+la dépassent donc pas sur cette vérification ; leur intérêt ici est le choix appris et mesurable des transitions.
+
+Mesures détaillées et protocole : `data/experiments/camembert/comparison.json`,
+`evaluation_camembert.json`, `evaluation_liquid.json`, `training.json` et `training_liquid.json`.
+La tête Liquid de comparaison est dans `data/experiments/camembert/liquid_oracle.pt` : l'ancien
+`data/models/liquid_reader.pt` reste inchangé et conserve ses résultats historiques.
+
+**Résultats historiques de l'ancien entraînement par imitation heuristique** : les chiffres ci-dessous
+ne valident ni la supervision actuelle par oracle, ni CamemBERT.
 
 | Mesure (2026-12-02, CPU) | Heuristic | Liquid | Liquid sans lecteur (ablation) |
 |---|---|---|---|
@@ -273,11 +344,11 @@ L'exactitude des décisions n'est **pas mesurée** sur ce corpus (pas de traject
 - **Réponses fausses marquées `answered`.** Le statut `answered` repose sur des garde-fous explicites (`core/pipeline.py`, `semantic_gaps`) : chaque information de la question est utilisée (valeurs, périodes, opérateurs, agrégats, rôles, attributs, tables) ; aucune colonne agrégée, affichée ou filtrée n'est choisie sans être nommée quand plusieurs conviendraient ; une négation, un « ou » et un « par X » sont traduits ; une égalité exacte sur une valeur inconnue de la base qui ne renvoie rien est signalée. Ces règles réduisent les faux « fiables » sans les éliminer : une question hors de ce que les règles savent voir peut encore recevoir une réponse fausse marquée `answered`. À l'inverse, des réponses justes restent `partial` (« Quels clients ont passé une commande de plus de 500 euros ? » affiche une colonne non demandée).
 - **Non pris en charge par la grammaire de questions.** Tri et limite (« les 5 commandes les plus chères », « la commande la plus récente »), arg max (« le produit le plus cher » donne au mieux le prix maximal, en `partial`), sous-requêtes (« supérieur à la moyenne »), valeurs traduites (« annulées » ≠ `cancelled` dans la base), regroupement par une table (« nombre de clients par ville » via une jointure). Ces questions sont `partial` ou `failed`, jamais `answered`.
 - **NULL.** Une condition niée (`<>`, booléen faux) exclut les valeurs inconnues, comme en SQL ; la réponse l'indique.
-- **Pas de trajectoires gold.** Le corpus ne fournit pas de séquence de décisions de référence, qui dépendrait de l'ordre des actions du moteur. L'exactitude des décisions est donc déclarée « non mesurable » sur le corpus externe. Les politiques apprises sont entraînées et évaluées contre l'**enseignant heuristique** : leur score mesure la fidélité à l'enseignant, pas une vérité terrain.
+- **Pas de trajectoires gold.** Le corpus ne fournit pas de séquence de décisions de référence, qui dépendrait de l'ordre des actions du moteur. L'exactitude des décisions est donc déclarée « non mesurable » sur le corpus externe. Les politiques du Decision Playground imitent l'**enseignant heuristique**. Le lecteur entraîné par `reader_train` utilise désormais les ensembles de transitions reconstruits depuis les AST attendus par l'oracle ; la qualité dépend de ces annotations et de la couverture de la grammaire.
 - **Heuristique écrite à la main.** Les splits train, validation et test ne diffèrent que par les domaines. La généralisation mesurée porte sur de nouveaux noms de schémas, pas sur de nouvelles structures. Le corpus est synthétique et templatisé.
 - **Liaison au schéma.** Le rappel (0,98) n'atteint pas 1 parce qu'une table de liaison traversée sans être nommée (`order_items` dans « les produits associés aux commandes ») compte comme manquée.
 - **Embeddings.** `transformers` et `sentence-transformers` ne sont pas installés par défaut. Les encodeurs Liquid AI et Sentence Transformers sont alors signalés indisponibles et ne sont jamais remplacés en silence. Dans le Decision Playground, un repli sur l'encodeur à hachage est indiqué expérience par expérience. Les sondes sémantiques du corpus (top-1 = 1,0) sont mesurées sans embedding : elles reposent sur les synonymes et la structure, pas sur une compréhension sémantique.
 - **Non implémenté.** GNN, MLflow et export ONNX, mentionnés comme extensions possibles. La comparaison MLP / GRU / LSTM / CfC / LTC / Transformer est faite sur de petites données synthétiques avec une seule graine : les écarts ne sont pas significatifs et la supériorité d'une architecture reste à démontrer.
-- **Encodeurs Liquid AI.** Les tailles des encodeurs LFM2.5 dans l'estimateur sont les tailles nominales des modèles (230M / 350M), pas une mesure. Le modèle de décision Liquid imite l'heuristique (étiquettes or vérifiées par le résultat, et argent sans vérité terrain) : il ne la dépasse pas en exactitude. Sa garantie conforme vaut pour des questions échangeables avec la calibration (domaine `formation` du corpus et questions synthétiques) ; elle ne couvre pas les questions libres, souvent signalées « hors domaine ». Le lecteur demande `transformers` et ≈ 1 Go de mémoire.
+- **Lecteurs neuronaux.** Les tailles nominales ne mesurent pas la latence. Les anciens résultats Liquid proviennent de l'imitation heuristique ; une première comparaison des lecteurs supervisés par oracle figure ci-dessus ; elle reste limitée au corpus et à une seule graine. La calibration par décision n'est pas une garantie de correction SQL de bout en bout. Les checkpoints manquants sont signalés sans repli heuristique.
 - **Sortie spaCy.** La NER de `fr_core_news_sm` étiquette parfois des verbes en tête de phrase (« Affiche : PER »). C'est la sortie brute du modèle, affichée telle quelle.
 - **Tâches longues.** L'entraînement et les benchmarks tournent dans des threads du processus serveur. Leur historique n'est pas persistant (seuls les modèles neuronaux entraînés sont sauvegardés dans `data/models/`).
