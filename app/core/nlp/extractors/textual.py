@@ -105,6 +105,10 @@ def _false_entity(ent, lang: str) -> bool:
             t.is_stop or t.pos_ in ("VERB", "AUX", "ADV", "DET", "PRON") for t in ent)):
         return True
     sym = symspell(lang)
+    # « dans la ville de Paris » : le petit modèle étiquette parfois « ville de » ; une suite de mots courants
+    # entièrement en minuscules n'est pas un nom propre
+    if sym and not any(c.isupper() for c in ent.text) and all(t.is_stop or sym.words.get(t.lower_, 0) > 0 for t in ent):
+        return True
     first = ent[0]
     sentence_start = first.i == 0 or first.nbor(-1).text in {".", "!", "?", ":"}
     return bool(len(ent) == 1 and sentence_start and sym and sym.words.get(first.text.lower(), 0) >= REAL_WORD_COUNT)

@@ -32,6 +32,10 @@ PROVIDER_INPUT_TYPES: dict[str, tuple[str, ...]] = {
 FILTER_VALUE_TYPES = ("INTEGER", "DECIMAL", "MONEY", "PERCENT", "QUANTITY", "DURATION", "DATE", "DATE_RANGE", "TIME",
                       "BOOLEAN", "ENTITY", "TEXT")
 _GROUPING = re.compile(r"\b(par|chaque|each|every|per|by)\b", re.I)
+_DISJUNCTION = re.compile(r"\b(ou|or)\b", re.I)
+# étiquette d'entité nommée -> types sémantiques d'attribut (« Martin » (PER) -> nom de personne)
+ENTITY_SEMANTICS = {"PER": ("PERSON", "NAME"), "LOC": ("CITY", "COUNTRY", "LOCATION", "ADDRESS"),
+                    "ORG": ("ORGANIZATION", "COMPANY")}
 _DISTINCT = re.compile(r"\b(doublons?|distincts?|distinctes?|différents|différentes|uniques?|distinct)\b", re.I)
 
 
@@ -67,9 +71,14 @@ class HeuristicDecisionModel(DecisionModel):
                 "ops": set(ctx.get("operators", [])), "aggs": set(ctx.get("aggregations", [])),
                 "values": values, "preferred": preferred, "relationships": set(ctx.get("relationships", [])), "types": {c["type"] for c in cands if c.get("preferred")},
                 "has_range": any(c["type"] == "DATE_RANGE" and c.get("preferred") for c in cands),
-                "n_filters": sum(1 for c in cands if c.get("preferred") and c["type"] in FILTER_VALUE_TYPES),
+                "n_filters": sum(1 for c in cands if c.get("preferred") and (
+                    c["type"] in FILTER_VALUE_TYPES
+                    or (c["type"] == "ATTRIBUTE" and (c.get("normalized_value") or {}).get("type") == "BOOLEAN"))),
                 "entity_attrs": {c["metadata"].get("attribute") for c in cands
                                  if c.get("preferred") and c["type"] == "ENTITY"} - {None},
+                "entity_labels": {c["metadata"].get("label") for c in cands if c.get("preferred")
+                                  and c["type"] == "ENTITY" and not c["metadata"].get("attribute")} - {None},
+                "disjunction": bool(_DISJUNCTION.search(ctx.get("working") or ctx.get("question") or "")),
                 "grouping": bool(_GROUPING.search(ctx.get("working") or ctx.get("question") or "")),
                 "distinct": bool(_DISTINCT.search(ctx.get("working") or ctx.get("question") or "")),
                 "n_projected": _projected_mentions(cands),
@@ -106,6 +115,11 @@ class HeuristicDecisionModel(DecisionModel):
             if low == "and":
                 out.append(("au moins deux conditions possibles", s ** 3) if facts["n_filters"] >= 2
                            else ("une seule condition possible", 0.2))
+                if facts["disjunction"]:
+                    out.append(("« ou » dans la question", 1 / s ** 2))
+            if low == "or":
+                out.append(("« ou » entre deux conditions", s ** 4) if facts["disjunction"] and facts["n_filters"] >= 2
+                           else ("aucune disjonction", 0.01))
             if low == "project":
                 extra = facts["n_projected"] - len(facts["aggs"])
                 out.append(("attribut nommé avant l'entité (« les noms des clients ») : projection", s * s) if extra > 0
@@ -153,6 +167,8 @@ class HeuristicDecisionModel(DecisionModel):
                 out.append(("attribut d'une table mentionnée", s / 2))
             if facts["types"] & set(ATTRIBUTE_INPUT_TYPES.get(c.type or "", ())):
                 out.append(("type compatible avec une valeur extraite", 1.5))
+            if any(md.get("semantic_type") in ENTITY_SEMANTICS.get(l, ()) for l in facts["entity_labels"]):
+                out.append(("entité nommée du même genre que l'attribut (" + md["semantic_type"] + ")", s))
             if md.get("semantic_type") in facts["types"]:
                 out.append(("sémantique de l'attribut (" + md["semantic_type"] + ") = type de valeur extrait", s))
             if q in facts["entity_attrs"]:
@@ -226,7 +242,8 @@ def _needed_joins(state: State, ctx: Mapping[str, Any]) -> int:
     tables = list(dict.fromkeys(
         [t for t in ctx.get("tables", [])]
         + [c["normalized_value"].get("target") for c in cands if c["type"] == "RELATIONSHIP"]
-        + [(c.get("metadata") or {}).get("table") for c in cands if c["type"] == "ENTITY"]))
+        + [(c.get("metadata") or {}).get("table") for c in cands if c["type"] == "ENTITY"]
+        + [(c.get("normalized_value") or {}).get("table") for c in cands if c["type"] == "ATTRIBUTE"]))
     tables = [t for t in tables if t]
     if schema is None or len(tables) < 2:
         return 0

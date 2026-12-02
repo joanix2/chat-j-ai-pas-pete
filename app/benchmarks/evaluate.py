@@ -133,7 +133,7 @@ def plan_to_corpus_ast(r: Any) -> dict[str, Any]:
 
 
 def normalize_ast(node: Any, schema: Schema) -> Any:
-    """Forme canonique pour la comparaison : filtres imbriqués fusionnés, `And` n-aire trié, égalités de jointure
+    """Forme canonique pour la comparaison : jointures internes réduites à {tables, conditions}, filtres imbriqués fusionnés, `And` n-aire trié, égalités de jointure
     orientées, nombres en flottants arrondis, `Count(Attribute(t, clé primaire))` = `Count(*)` (une clé primaire
     n'est jamais NULL)."""
     if isinstance(node, list):
@@ -159,6 +159,19 @@ def normalize_ast(node: Any, schema: Schema) -> Any:
             src = src["args"][0]
         pred = preds[0] if len(preds) == 1 else {"op": "And", "args": preds}
         return {"op": "Filter", "args": [normalize_ast(src, schema), normalize_ast(pred, schema)]}
+    if op == "Join":  # jointures internes : commutatives et associatives -> ensemble de tables + de conditions
+        scans: list[Any] = []
+        conds: list[Any] = []
+
+        def walk(n: Any) -> None:
+            if isinstance(n, dict) and n.get("op") == "Join":
+                walk(n["args"][0])
+                walk(n["args"][1])
+                conds.append(normalize_ast(n["args"][2], schema))
+            else:
+                scans.append(normalize_ast(n, schema))
+        walk(node)
+        return {"op": "JoinSet", "args": [sorted(scans, key=repr), sorted(conds, key=repr)]}
     if op in ("And", "Or"):
         flat: list[Any] = []
         for a in args:
@@ -187,6 +200,34 @@ def _gold_facts(ast: Any, tables: set[str], attrs: set[str], joins: set[frozense
         joins.add(frozenset(f"{a['args'][0]}.{a['args'][1]}" for a in eq["args"]))
     for a in ast["args"]:
         _gold_facts(a, tables, attrs, joins)
+
+
+def mentionable_refs(ast: Any, schema: Schema) -> set[str]:
+    """Références qu'une question peut nommer : tables des Scan et attributs hors clés de jointure et hors
+    `Count(clé primaire)` (jamais énoncés : « combien de commandes » ne mentionne pas `orders.id`). Une table de
+    liaison traversée sans être nommée (order_items) n'est pas exclue : la manquer reste compté comme un échec."""
+    tables: set[str] = set()
+    attrs: set[str] = set()
+    joins: set[frozenset[str]] = set()
+    _gold_facts(ast, tables, attrs, joins)
+    keys = {a for j in joins for a in j}
+
+    def count_pk(n: Any) -> None:
+        if isinstance(n, list):
+            for x in n:
+                count_pk(x)
+        elif isinstance(n, dict):
+            if n.get("op") == "Count" and n["args"] and isinstance(n["args"][0], dict):
+                a = n["args"][0]
+                if a.get("op") == "Attribute":
+                    e = schema.entity(a["args"][0])
+                    at = e.attribute(a["args"][1]) if e else None
+                    if at is not None and at.primary_key:
+                        keys.add(f"{a['args'][0]}.{a['args'][1]}")
+            for x in n.get("args", []):
+                count_pk(x)
+    count_pk(ast)
+    return tables | (attrs - keys)
 
 
 # -- comparaison de valeurs et de résultats ------------------------------------------------------------------
@@ -323,7 +364,15 @@ class CorpusEvaluator:
         gt, ga, gj = set(), set(), set()
         _gold_facts(ex["ast"], gt, ga, gj)
         linked = set(summary["tables"]) | set(summary["attributes"])
-        gold_refs = gt | ga
+        # un rôle (« le demandeur ») nomme les deux tables de sa relation ; une valeur connue (« Paris ») son attribut
+        for rel in summary.get("relationships", []):
+            for side in str(rel).split("->"):
+                linked.add(side.split(".")[0])
+        for v in summary.get("values", []):
+            target = str(v.get("id", "")).partition("@")[2]
+            if "." in target:
+                linked |= {target, target.split(".")[0]}
+        gold_refs = mentionable_refs(ex["ast"], env.schema)
         rec["link_recall"] = len(gold_refs & linked) / len(gold_refs) if gold_refs else None
         rec["link_precision"] = len(gold_refs & linked) / len(linked) if linked else None
         prog = r.get("program") or {}

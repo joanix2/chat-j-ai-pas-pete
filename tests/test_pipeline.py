@@ -91,3 +91,86 @@ def test_neural_without_training_is_refused():
         pytest.skip("un modèle neuronal est déjà enregistré")
     r = ask("Combien de commandes ?", model="neural")
     assert r["status"] == "failed"
+
+
+# -- correctifs issus des questions libres (au-delà du corpus templatisé) ---------------------------------------
+def _count(sql: str) -> int:
+    import sqlite3
+
+    with sqlite3.connect(S.environment(S.workspace().schema).db_path) as db:
+        return db.execute(sql).fetchone()[0]
+
+
+def test_month_typo_is_corrected_to_the_month_not_a_frequent_word():
+    # « novmbre » -> « novembre » (et non « nombre », plus fréquent mais qui ferait perdre le mois)
+    r = ask("Combien de commandes passées en novmbre 2026 ?")
+    assert r["status"] == "answered"
+    assert 'BetweenDates(Orders.ordered_at, "2026-11-01", "2026-12-01")' in r["program"]["dsl"]
+    assert [c["suggestion"] for c in r["analysis_summary"]["corrections"]] == ["novembre"]
+
+
+def test_inflected_forms_are_not_corrected():
+    r = ask("Quels produits sont liés aux commandes ?")
+    assert not any(c["original"] == "liés" for c in r["analysis_summary"]["corrections"])
+
+
+def test_boolean_attribute_becomes_a_filter_and_negation_flips_it():
+    yes = ask("Combien y a-t-il de produits en stock ?")
+    no = ask("Combien de produits ne sont pas en stock ?")
+    assert "Equal(Products.in_stock, true)" in yes["program"]["dsl"]
+    assert "Equal(Products.in_stock, false)" in no["program"]["dsl"]
+    assert yes["status"] == no["status"] == "answered"
+    # les produits dont le stock est inconnu (NULL) ne sont ni « en stock » ni « pas en stock »
+    assert yes["result"]["rows"][0][0] + no["result"]["rows"][0][0] == _count(
+        "SELECT COUNT(*) FROM Products WHERE in_stock IS NOT NULL")
+
+
+def test_negated_value_gives_not_equal():
+    r = ask("Combien de clients n'habitent pas à Paris ?")
+    assert r["status"] == "answered" and 'NotEqual(Customers.city, "Paris")' in r["program"]["dsl"]
+
+
+def test_disjunction_gives_or():
+    r = ask("Clients de Lyon ou de Paris")
+    assert r["status"] == "answered" and "Or(" in r["program"]["dsl"] and "And(" not in r["program"]["dsl"]
+    n = _count("SELECT COUNT(*) FROM Customers WHERE city IN ('Lyon', 'Paris')")
+    assert r["result"]["total"] == n if "total" in r["result"] else len(r["result"]["rows"]) == n
+
+
+def test_text_value_and_numeric_comparator_combine():
+    r = ask("Clients de Lyon de plus de 30 ans")
+    assert r["status"] == "answered"
+    assert 'Equal(Customers.city, "Lyon")' in r["program"]["dsl"] and "GreaterThan(Customers.age, 30)" in r["program"]["dsl"]
+
+
+def test_between_numbers():
+    r = ask("Clients âgés entre 30 et 40 ans")
+    assert r["status"] == "answered" and "Between(Customers.age, 30, 40)" in r["program"]["dsl"]
+
+
+def test_total_amount_is_a_sum():
+    r = ask("Quel est le montant total des commandes ?")
+    assert r["status"] == "answered" and "Sum(Orders.total)" in r["program"]["dsl"]
+
+
+def test_attribute_of_another_table_implies_a_join():
+    r = ask("Quelle est la quantité totale commandée ?")
+    assert r["status"] == "answered" and "Sum(OrderItems.quantity)" in r["program"]["dsl"]
+
+
+def test_proper_noun_is_not_fuzzy_linked_to_a_column():
+    # « Paris » ressemble à « prix » : ce doit rester une valeur de ville
+    r = ask("Quel est l'âge moyen des clients de Paris ?")
+    assert r["status"] == "answered" and 'Equal(Customers.city, "Paris")' in r["program"]["dsl"]
+
+
+@pytest.mark.parametrize("question,kind", [
+    ("Quel est le produit le plus cher ?", "guess"),        # colonne agrégée non nommée (prix ? poids ?)
+    ("Nombre de commandes par client", "grouping"),         # regroupement demandé, absent du programme
+    ("Quels clients s'appellent Martin ?", "unknown_value"),  # égalité exacte sur un nom partiel : vide
+])
+def test_semantic_gaps_block_answered(question, kind):
+    r = ask(question)
+    assert r["status"] != "answered" and not r["reliable"]
+    assert any(a["kind"] == kind for a in r["ambiguities"]), r["ambiguities"]
+    assert r["clarification"]

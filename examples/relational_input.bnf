@@ -3,7 +3,7 @@
 # Produit le même AST que examples/relational.bnf (même compilateur SQL), plus `BetweenDates` : période
 # semi-ouverte, début inclus et fin exclue (`start <= colonne < end_exclusive`).
 @start Query
-@drop "(" ")" "," "SCAN" "JOIN" "FILTER" "PROJECT" "DISTINCT" "SUMMARY" "GROUP" "AND" "BETWEENDATES" "COUNT" "*"
+@drop "(" ")" "," "SCAN" "JOIN" "FILTER" "PROJECT" "DISTINCT" "SUMMARY" "GROUP" "AND" "OR" "BETWEENDATES" "COUNT" "*"
 @collapse Query Body Source Pred
 
 Query ::= Body
@@ -27,9 +27,11 @@ Cols(s) ::= @input.columns(s) as c1 -> Columns
 
 Pred(s) ::= Cmp(s) [10]
           | "AND" "(" Cmp(s) "," Cmp(s) ")" [1] -> And
+          | "OR" "(" Cmp(s) "," Cmp(s) ")" [1] -> Or
 
 Cmp(s) ::= @input.comparators as op where unused() "(" @input.comparable_columns(s) as a "," @input.values(type(a)) as v where compatible(a) where after(op) where unused() ")" [6] -> Compare
-         | @input.implicit_equality(a) as op "(" @input.comparable_columns(s) as a "," @input.values(type(a)) as v where compatible(a) where unused() ")" [6] -> Compare
+         | @input.implicit_equality(a) as op "(" @input.comparable_columns(s) as a "," @input.values(type(a)) as v where compatible(a, op) where unused() ")" [6] -> Compare
+         | @input.between as op where unused() "(" @input.comparable_columns(s) as a "," @input.values(type(a)) as lo where compatible(a) where after(op) where unused() "," @input.values(type(a)) as hi where compatible(a) where after(lo) where unused() ")" [6] -> Between
          | "BETWEENDATES" "(" @input.temporal_columns(s) as a "," @input.date_ranges as r where unused() @input.range_start(r) as lo "," @input.range_end(r) as hi ")" [5] -> BetweenDates
          | @input.date_ranges as r where unused() @input.range_comparator(r) as op "(" @input.temporal_columns(s) as a "," @input.range_bound(r) as v ")" [5] -> Compare
 

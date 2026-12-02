@@ -44,7 +44,7 @@ Question → Syntaxe (15 étapes NLP) → Sémantique (liens au schéma, recherc
 - **Choix de la dérivation.** Le modèle produit une dérivation gloutonne. S'il est conditionné par la question, il produit aussi quelques dérivations tirées selon sa propre distribution. Le pipeline retient la dérivation valide qui utilise le mieux les éléments de la question ; à égalité, la plus probable. C'est un re-classement symbolique explicite.
 - **Statuts.** Le statut n'est jamais présumé :
   - `answered` : programme valide, exécuté, et toute information porteuse de sens (valeurs, périodes, comparateurs, agrégats, rôles) est utilisée ;
-  - `partial` : programme exécuté, mais une information de la question est ignorée, ou un nom, adjectif ou participe n'a aucune interprétation (« livrées ») ;
+  - `partial` : programme exécuté, mais une information de la question est ignorée, un nom, adjectif ou participe n'a aucune interprétation (« livrées »), ou le programme s'écarte de la question (colonne choisie sans être nommée, négation, « ou » ou « par X » non traduits, égalité exacte vide sur une valeur inconnue) ;
   - `unreliable` : modèle non conditionné par la question (Random, Weighted, Manual). Le programme est une exploration de la grammaire, pas une réponse ;
   - `failed` : aucun programme valide. La réponse expose ce qui a été compris, les ambiguïtés et une question de clarification. Aucun résultat n'est inventé.
 - **Exécution.** Elle se fait en lecture seule : connexion `mode=ro`, `PRAGMA query_only`, autorisateur SQLite (SELECT seulement), délai maximal, nombre de lignes borné et paramètres liés.
@@ -174,40 +174,63 @@ Mesures du 2026-12-02 (date de référence 2026-12-02, processeur seul, une exé
 
 | Mesure | Heuristic | Random (référence non conditionnée) |
 |---|---|---|
-| Résultat exact (même multiensemble de lignes que la requête de référence) | **87,7 %** | 11,1 % |
-| AST exact (après normalisation documentée `normalize_ast`) | 76,5 % | 11,1 % |
-| Statut `answered` | 81,5 % (264) | 0 % (324 × `unreliable`) |
-| Réponses `answered` mais fausses | **16 / 264 (6 %)** | — |
-| Valeurs extraites et normalisées | 94,4 % | 94,4 % |
-| Correction orthographique (variante typo) | 92,6 % | 92,6 % |
-| Liaison au schéma (rappel / précision) | 0,65 / 1,00 | 0,65 / 1,00 |
+| Résultat exact (même multiensemble de lignes que la requête de référence) | **100 %** (324) | 11,1 % |
+| AST exact (après normalisation documentée `normalize_ast`) | 100 % | 11,1 % |
+| Statut `answered` | 100 % (324) | 0 % (324 × `unreliable`) |
+| Réponses `answered` mais fausses | **0** | — |
+| Valeurs extraites et normalisées | 100 % | 100 % |
+| Correction orthographique (variante typo) | 100 % | 100 % |
+| Liaison au schéma (rappel / précision, références nommables) | 0,98 / 1,00 | 0,98 / 1,00 |
 | Navigation UML (jointures attendues) | 100 % | 0 % |
 | Sondes sémantiques (top-1 / MRR, sans embedding) | 1,00 / 1,00 (66 sondes ; 42 cibles hors schéma ignorées) | — |
-| Latence par question (p50 / p95) | 24 ms / 37 ms | 12 ms / 15 ms |
+| Latence par question (p50 / p95) | 25 ms / 39 ms | 13 ms / 16 ms |
 | Mémoire max du processus | 659 Mo | |
 
-Exactitude des résultats (heuristique) par intention et par variante :
+**À lire avec prudence : ces 100 % ne mesurent pas une généralisation.** Les correctifs qui les ont produits (voir
+ci-dessous) ont été conçus en examinant les échecs de ce même corpus, toutes partitions confondues : le corpus a
+servi de jeu de mise au point, il n'est plus un jeu de test indépendant. Il est en outre synthétique et templatisé
+(9 intentions × 4 variantes × 6 domaines). Avant ces correctifs, la même évaluation donnait 87,7 % de résultats
+exacts, 81,5 % de `answered` et 16 réponses `answered` fausses.
 
-| Intention | Résultat exact | Intention | Résultat exact |
-|---|---|---|---|
-| count | 100 % | threshold | 100 % |
-| bridge | 100 % (AST différent : ordre des jointures) | average | 88,9 % |
-| join_secondary | 88,9 % | date_primary / date_secondary | 83,3 % |
-| join_primary | 77,8 % | like | 66,7 % |
+Correctifs issus de l'analyse des échecs :
 
-| Variante | directe | alternative | paraphrase | fautes de frappe |
-|---|---|---|---|---|
-| Résultat exact | 100 % | 100 % | 77,8 % | 82,7 % |
+| Cause | Exemple | Correctif |
+|---|---|---|
+| Faute sur un mois corrigée vers un mot plus fréquent | « novmbre » → « nombre » (alias métier) : la période devenait l'année entière | vocabulaire fermé des mois prioritaire (`correction.py`, `_priority`) |
+| Forme fléchie absente du dictionnaire « corrigée » | « liés » → « lits » / « lines » | une flexion d'un mot attesté (« lier ») n'est jamais corrigée |
+| Valeur métier préférée à un mot courant plus proche | « Afiche » → « Alice » (valeur de la base) au lieu de « Affiche » | le vocabulaire métier ne gagne qu'à distance égale |
+| Mot-outil de 3 lettres non corrigé | « Qel » | correction vers un mot-outil de même initiale seulement |
+| Faux nom propre spaCy | « ville de » (ENTITY) devenait une valeur de statut | une suite de mots courants en minuscules n'est pas une entité |
+| Motif « avec X dans leur nom » | la valeur précède l'opérateur | l'opérateur CONTAINS porte sur « avec/ayant » |
+| Mesure : ordre des jointures | AST différent, même résultat | jointures internes comparées comme {tables, conditions} |
+| Mesure : clés de jointure dans le rappel de liaison | `orders.customer_id` n'est jamais nommé | rappel calculé sur les références nommables ; un rôle nomme ses tables |
+
+### Questions libres (hors corpus)
+
+Pour sortir du gabarit du corpus, 50 questions écrites à la main sur le schéma `ecommerce` (comptages, booléens,
+négations, « ou », « entre … et … », regroupements, superlatifs, valeurs inconnues…) ont été passées au pipeline. Elles
+ont révélé des réponses fausses présentées comme fiables, corrigées depuis :
+
+- négation ignorée (« produits qui *ne sont pas* en stock ») ; attribut booléen compté au lieu d'être filtré ;
+- « montant total » lu comme la colonne `total` au lieu d'une somme ; « quantité totale » sommée sur la mauvaise table ;
+- « Lyon *ou* Paris » traduit par `And` ; « Paris » rapproché de « prix » par similarité ;
+- « par client » sans regroupement ; colonne agrégée ou affichée choisie sans être nommée (« le plus cher » → max du poids) ;
+- « entre 30 et 40 ans » qui faisait échouer la compilation.
+
+État final sur ces 50 questions : 35 `answered` (toutes vérifiées justes à la main), 14 `partial`, 1 `failed`
+(« Quel temps fait-il ? »). Mêmes réserves : ces questions ont servi à concevoir les correctifs. Elles sont reprises
+dans `tests/test_pipeline.py`.
 
 L'exactitude des décisions n'est **pas mesurée** sur ce corpus (pas de trajectoires de référence) ; le Decision Playground mesure l'exactitude des choix par rapport à l'enseignant heuristique.
 
 ## Limites connues
 
-- **Réponses fausses marquées `answered`.** Une partie des réponses marquées `answered` sont fausses (voir le tableau). Ce sont surtout des jointures mal orientées (`join_primary`) et des moyennes sur une mauvaise colonne. La couverture de la question réduit ce cas sans l'éliminer. À l'inverse, des réponses correctes restent `partial` quand un mot n'est pas interprété.
+- **Réponses fausses marquées `answered`.** Le statut `answered` repose sur des garde-fous explicites (`core/pipeline.py`, `semantic_gaps`) : chaque information de la question est utilisée (valeurs, périodes, opérateurs, agrégats, rôles, attributs, tables) ; aucune colonne agrégée, affichée ou filtrée n'est choisie sans être nommée quand plusieurs conviendraient ; une négation, un « ou » et un « par X » sont traduits ; une égalité exacte sur une valeur inconnue de la base qui ne renvoie rien est signalée. Ces règles réduisent les faux « fiables » sans les éliminer : une question hors de ce que les règles savent voir peut encore recevoir une réponse fausse marquée `answered`. À l'inverse, des réponses justes restent `partial` (« Quels clients ont passé une commande de plus de 500 euros ? » affiche une colonne non demandée).
+- **Non pris en charge par la grammaire de questions.** Tri et limite (« les 5 commandes les plus chères », « la commande la plus récente »), arg max (« le produit le plus cher » donne au mieux le prix maximal, en `partial`), sous-requêtes (« supérieur à la moyenne »), valeurs traduites (« annulées » ≠ `cancelled` dans la base), regroupement par une table (« nombre de clients par ville » via une jointure). Ces questions sont `partial` ou `failed`, jamais `answered`.
+- **NULL.** Une condition niée (`<>`, booléen faux) exclut les valeurs inconnues, comme en SQL ; la réponse l'indique.
 - **Pas de trajectoires gold.** Le corpus ne fournit pas de séquence de décisions de référence, qui dépendrait de l'ordre des actions du moteur. L'exactitude des décisions est donc déclarée « non mesurable » sur le corpus externe. Les politiques apprises sont entraînées et évaluées contre l'**enseignant heuristique** : leur score mesure la fidélité à l'enseignant, pas une vérité terrain.
 - **Heuristique écrite à la main.** Les splits train, validation et test ne diffèrent que par les domaines. La généralisation mesurée porte sur de nouveaux noms de schémas, pas sur de nouvelles structures. Le corpus est synthétique et templatisé.
-- **Navigation UML.** L'ordre des jointures diffère parfois de la référence alors que le résultat est identique (intention `bridge` : résultat exact, AST différent). La liaison au schéma a une précision de 1,0 mais un rappel de 0,65 : beaucoup de mentions indirectes ne sont pas reliées.
-- **Recherche par motif (`like`).** Les formulations libres (« avec Martin dans leur nom ») restent fragiles.
+- **Liaison au schéma.** Le rappel (0,98) n'atteint pas 1 parce qu'une table de liaison traversée sans être nommée (`order_items` dans « les produits associés aux commandes ») compte comme manquée.
 - **Embeddings.** `transformers` et `sentence-transformers` ne sont pas installés par défaut. Les encodeurs Liquid AI et Sentence Transformers sont alors signalés indisponibles et ne sont jamais remplacés en silence. Dans le Decision Playground, un repli sur l'encodeur à hachage est indiqué expérience par expérience. Les sondes sémantiques du corpus (top-1 = 1,0) sont mesurées sans embedding : elles reposent sur les synonymes et la structure, pas sur une compréhension sémantique.
 - **Non implémenté.** GNN, MLflow et export ONNX, mentionnés comme extensions possibles. La comparaison MLP / GRU / LSTM / CfC / LTC / Transformer est faite sur de petites données synthétiques avec une seule graine : les écarts ne sont pas significatifs et la supériorité d'une architecture reste à démontrer.
 - **Encodeurs Liquid AI.** Les tailles des encodeurs LFM2.5 dans l'estimateur sont les tailles nominales des modèles (230M / 350M), pas une mesure.

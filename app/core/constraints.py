@@ -83,7 +83,9 @@ def compatible(candidate: Candidate, args: Sequence[Any]) -> str | None:
 
     - une entité reconnue dans un attribut précis (gazetteer) ne peut qu'être comparée à cet attribut ;
     - un montant ne se compare qu'à un attribut monétaire (ou sans sémantique déclarée) ;
-    - une quantité physique ne se compare qu'à un attribut de type QUANTITY (ou sans sémantique déclarée)."""
+    - une quantité physique ne se compare qu'à un attribut de type QUANTITY (ou sans sémantique déclarée) ;
+    - une égalité implicite « restreinte » (la question a aussi un comparateur explicite) ne porte que sur une
+      valeur textuelle ou booléenne : « clients de Lyon de plus de 30 ans »."""
     md = candidate.metadata
     for other in args:
         om = getattr(other, "metadata", None) or {}
@@ -94,6 +96,13 @@ def compatible(candidate: Candidate, args: Sequence[Any]) -> str | None:
             return f"un montant ne se compare pas à un attribut {sem}"
         if md.get("input_type") == "QUANTITY" and sem not in (None, "QUANTITY"):
             return f"une quantité ne se compare pas à un attribut {sem}"
+        if om.get("implicit") and not md.get("implicit_boolean") and bool(om.get("negation")) != bool(md.get("negated")):
+            # (un booléen nié est déjà la valeur « faux » : il se compare par égalité)
+            return ("une valeur niée (« pas à Paris ») appelle une différence, une valeur affirmée une égalité")
+        if om.get("implicit") and om.get("restricted") and not (md.get("input_type") in ("ENTITY", "TEXT")
+                                                                 or md.get("implicit_boolean")):
+            return ("égalité implicite réservée aux valeurs textuelles : la question contient un comparateur "
+                    "explicite pour les nombres et les dates")
     return None
 
 

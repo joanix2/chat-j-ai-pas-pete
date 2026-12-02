@@ -19,6 +19,7 @@ dérivations tirées selon sa propre distribution ; on retient la dérivation va
 from __future__ import annotations
 
 import math
+import re
 import time
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -39,12 +40,14 @@ from .nlp.models import NLPConfig
 from .nlp.pipeline import NLPPipeline
 from .nodes import normalize_ast
 from .providers.base import ProviderError
+from .providers.input import NEGATION
 from .providers.registry import Context
 from .transition import LimitsError, TransitionEngine, TransitionError
 
 # Types de candidats dont l'oubli change le sens de la question (=> réponse partielle)
 HARD_TYPES = frozenset({"INTEGER", "DECIMAL", "MONEY", "PERCENT", "QUANTITY", "DURATION", "DATE", "DATE_RANGE", "TIME",
-                        "ENTITY", "OPERATOR", "RELATIONSHIP", "BOOLEAN", "AGGREGATION", "TEXT"})
+                        "ENTITY", "OPERATOR", "RELATIONSHIP", "BOOLEAN", "AGGREGATION", "TEXT", "ATTRIBUTE",
+                        "TABLE"})
 STEPS = ("syntax", "semantics", "context", "providers", "decisions", "validation", "compilation", "execution",
          "response")
 STEP_LABELS = {"syntax": "Analyse syntaxique et normalisation", "semantics": "Identification des concepts métier",
@@ -156,6 +159,183 @@ def uninterpreted_terms(analysis: Any) -> list[dict[str, Any]]:
     return out
 
 
+_GROUP_WORD = re.compile(r"\b(?:par|pour\s+chaque|chaque|per|by|for\s+each|each)\s+(?:(?:le|la|les|l'|l’|un|une|the)\s*)?",
+                         re.I)
+NUMERIC = ("INTEGER", "FLOAT", "DECIMAL")
+
+
+def semantic_gaps(question: str, context: dict[str, Any], ast: dict[str, Any] | None, rel: Any,
+                  schema: Schema) -> list[dict[str, Any]]:
+    """Écarts de sens entre la question et le programme que la couverture des candidats ne voit pas.
+
+    - `guess` : colonne agrégée, projetée ou de regroupement que la question ne nomme pas, choisie parmi plusieurs
+      possibles (« le produit le plus cher » -> Max(poids) serait une supposition) ;
+    - `negation` : la question contient une négation que le programme ne traduit pas ;
+    - `grouping` : « par client », « pour chaque statut » sans regroupement dans le programme.
+    Chacun interdit le statut `answered`."""
+    if rel is None:
+        return []
+    cands = [c for c in context.get("candidates", []) if c.get("preferred")]
+    mentioned = set(context.get("attributes", []))
+    mentioned |= {(c.get("metadata") or {}).get("attribute") for c in cands if c["type"] == "ENTITY"} - {None}
+    gaps: list[dict[str, Any]] = []
+    project: list[Any] = []
+    groups: list[Any] = []
+    tables: set[str] = set()
+    node = rel
+    while node is not None:
+        if isinstance(node, P.Project):
+            project += list(node.cols)
+        elif isinstance(node, P.Group):
+            groups.append(node)
+        elif isinstance(node, (P.Scan, P.Join)):
+            tables.add(node.table)
+        node = getattr(node, "source", None) or getattr(node, "left", None)
+
+    fks = {(r.source, r.source_attribute) for r in schema.relationships}
+
+    def alternatives(types: tuple[str, ...] | None) -> int:
+        """Colonnes non techniques (ni clé primaire ni clé étrangère) des tables du programme."""
+        n = 0
+        for t in tables:
+            e = schema.entity(t)
+            for a in (e.attributes if e else []):
+                if not a.primary_key and (t, a.name) not in fks and (types is None or a.type in types):
+                    n += 1
+        return n
+
+    for g in groups:
+        col = g.agg.col
+        if col is not None and col.qualified not in mentioned:
+            if g.agg.fn == "COUNT" or alternatives(NUMERIC if g.agg.fn in ("SUM", "AVG") else None) > 1:
+                gaps.append({"kind": "guess", "fragment": g.agg.fn, "column": col.qualified,
+                             "message": f"{g.agg.fn}({col.qualified}) : la colonne n'est pas nommée dans la question"})
+        if g.key is not None and col is not None and g.key == col:
+            gaps.append({"kind": "guess", "fragment": "regroupement", "column": g.key.qualified,
+                         "message": f"regroupement et agrégation sur la même colonne {g.key.qualified}"})
+        elif g.key is not None and g.key.qualified not in mentioned:
+            gaps.append({"kind": "guess", "fragment": "regroupement", "column": g.key.qualified,
+                         "message": f"regroupement par {g.key.qualified}, colonne non nommée dans la question"})
+    # colonnes à afficher : attributs nommés avant la première entité (« les noms des clients »), ou valeurs
+    # connues ; un attribut qui suit l'entité (« clients ayant passé une commande ») qualifie une condition
+    table_starts = [c["start"] for c in cands if c["type"] == "TABLE"]
+    first = min(table_starts) if table_starts else None
+    projectable = {c["normalized_value"]["qualified"] for c in cands if c["type"] == "ATTRIBUTE"
+                   and (first is None or c["end"] <= first)}
+    for col in project:
+        if col.qualified not in projectable:
+            gaps.append({"kind": "guess", "fragment": "projection", "column": col.qualified,
+                         "message": f"colonne affichée {col.qualified} non nommée dans la question"})
+
+    # colonnes de condition : nommées, désignées par la valeur (gazetteer, sémantique) ou seules de leur type
+    for cmp in _conditions(ast):
+        col = next((k["candidate"] for k in cmp["children"] if k.get("kind") == "attribute"), None)
+        vals = [k["candidate"] for k in cmp["children"] if k.get("kind") in ("value", "entity")]
+        if col is None:
+            continue
+        cmd = col.get("metadata") or {}
+        q = cmd.get("qualified")
+        if q in mentioned or not vals:
+            continue
+        supported = False
+        for v in vals:
+            vmd = v.get("metadata") or {}
+            if vmd.get("attribute") == q:
+                supported = True
+            elif vmd.get("input_type") in ("MONEY", "QUANTITY", "PERCENT", "DURATION") \
+                    and cmd.get("semantic_type") == vmd["input_type"]:
+                supported = True
+            elif ENTITY_SEMANTICS.get(vmd.get("label") or "") and cmd.get("semantic_type") in ENTITY_SEMANTICS[vmd["label"]]:
+                supported = True
+        if not supported and (cmp["type"] == "BetweenDates" or alternatives((col.get("type"),)) <= 1):
+            supported = True  # seule colonne de son type (ou période : une seule date dans la plupart des tables)
+        if not supported:
+            gaps.append({"kind": "guess", "fragment": vals[0].get("name") or "condition", "column": q,
+                         "message": f"condition sur {q}, colonne non nommée dans la question"})
+
+    # « Lyon ou Paris » : deux égalités sur la même colonne reliées par And ne peuvent être vraies ensemble
+    for node in _walk(ast):
+        if node.get("type") == "And":
+            eqs = [(c["children"][1].get("value"), c["children"][2].get("value")) for c in node["children"]
+                   if c.get("type") == "Compare" and len(c["children"]) == 3 and c["children"][0].get("value") == "EQ"]
+            if len(eqs) == 2 and eqs[0][0] == eqs[1][0] and eqs[0][1] != eqs[1][1]:
+                gaps.append({"kind": "guess", "fragment": "et/ou", "column": eqs[0][0],
+                             "message": f"deux valeurs exigées en même temps pour {eqs[0][0]} (« ou » attendu ?)"})
+    if _DISJUNCTION.search(question) and not any(n.get("type") == "Or" for n in _walk(ast)) \
+            and any(n.get("type") == "And" for n in _walk(ast)):
+        gaps.append({"kind": "guess", "fragment": "ou", "column": "",
+                     "message": "« ou » dans la question, conditions combinées par « et » dans le programme"})
+
+    tokens = list(_ast_tokens(ast))
+    if NEGATION.search(question) and not (
+            any((t.get("metadata") or {}).get("negated") or t.get("name") in ("NEQ", "NOT_LIKE", "IS_NULL")
+                for t in tokens) or _has_not(rel)):
+        m = NEGATION.search(question)
+        gaps.append({"kind": "negation", "fragment": m.group(0),
+                     "message": f"négation « {m.group(0)} » non traduite par le programme"})
+
+    if not any(g.key is not None for g in groups):
+        # « la quantité moyenne par ligne » : « par » + la table même de la colonne agrégée = par ligne, sans regroupement
+        agg_tables = {g.agg.col.table for g in groups if g.agg.col is not None}
+        spans = [(c["start"], c["end"]) for c in cands if c["type"] in ("TABLE", "ATTRIBUTE")
+                 and not (c["type"] == "TABLE" and c["normalized_value"]["table"] in agg_tables)]
+        for m in _GROUP_WORD.finditer(question):
+            if any(a <= m.end() < b for a, b in spans):
+                frag = question[m.start():next(b for a, b in spans if a <= m.end() < b)]
+                gaps.append({"kind": "grouping", "fragment": frag,
+                             "message": f"« {frag} » demande un regroupement absent du programme"})
+                break
+    return gaps
+
+
+# étiquette d'entité nommée (spaCy) -> types sémantiques d'attribut compatibles
+ENTITY_SEMANTICS = {"PER": ("PERSON", "NAME"), "LOC": ("CITY", "COUNTRY", "LOCATION", "ADDRESS"),
+                    "ORG": ("ORGANIZATION", "COMPANY")}
+_DISJUNCTION = re.compile(r"\b(?:ou|or)\b", re.I)
+
+
+def _walk(ast: dict[str, Any] | None) -> Iterable[dict[str, Any]]:
+    stack = [ast] if ast else []
+    while stack:
+        n = stack.pop()
+        yield n
+        stack.extend(n.get("children") or [])
+
+
+def _conditions(ast: dict[str, Any] | None) -> list[dict[str, Any]]:
+    return [n for n in _walk(ast) if n.get("type") in ("Compare", "Between", "BetweenDates", "Contains", "StartsWith",
+                                                         "EndsWith")]
+
+
+def _has_between(rel: Any) -> bool:
+    def pred(p: Any) -> bool:
+        return isinstance(p, P.Between) or any(pred(getattr(p, k)) for k in ("left", "right", "operand")
+                                                if getattr(p, k, None) is not None)
+
+    node = rel
+    while node is not None:
+        if isinstance(node, P.Filter) and pred(node.pred):
+            return True
+        node = getattr(node, "source", None) or getattr(node, "left", None)
+    return False
+
+
+def _has_not(rel: Any) -> bool:
+    def pred(p: Any) -> bool:
+        if isinstance(p, P.Not):
+            return True
+        if isinstance(p, P.Compare) and p.op in ("NEQ", "<>", "!=", "IS_NULL", "NOT_LIKE"):
+            return True
+        return any(pred(getattr(p, k)) for k in ("left", "right", "operand") if getattr(p, k, None) is not None)
+
+    node = rel
+    while node is not None:
+        if isinstance(node, P.Filter) and pred(node.pred):
+            return True
+        node = getattr(node, "source", None) or getattr(node, "left", None)
+    return False
+
+
 def coverage(ast: dict[str, Any] | None, context: dict[str, Any], rel: Any = None) -> dict[str, Any]:
     """Candidats retenus de la question utilisés (ou recouverts) par le programme, et ceux qui sont ignorés."""
     cands = [c for c in context.get("candidates", []) if c.get("preferred")]
@@ -182,6 +362,8 @@ def coverage(ast: dict[str, Any] | None, context: dict[str, Any], rel: Any = Non
             used_ids.add(c["id"])
         elif c["type"] == "AGGREGATION" and isinstance(v, dict) and v.get("name") in aggs:
             used_ids.add(c["id"])
+        elif c["type"] == "OPERATOR" and isinstance(v, dict) and v.get("name") == "BETWEEN" and _has_between(rel):
+            used_ids.add(c["id"])  # opérateur sans nœud propre : porté par la production Between
     # une interprétation concurrente (non préférée) utilisée par le programme couvre aussi son fragment :
     # « 30 ans » lu comme INTEGER 30 couvre la lecture DURATION du même fragment
     spans = [(c["start"], c["end"]) for c in context.get("candidates", []) if c["id"] in used_ids]
@@ -358,6 +540,32 @@ class QuestionPipeline:
             ambiguities = self._ambiguities(analysis, best["steps"], best["coverage"])
             loose = uninterpreted_terms(analysis)
             ambiguities += [{"kind": "uninterpreted", "fragment": t["text"], "pos": t["pos"]} for t in loose]
+            gaps = list(best.get("gaps", []))
+            # « Quels clients s'appellent Martin ? » -> name = 'Martin' : valeur absente de la base, résultat vide.
+            # Le vide vient probablement d'une égalité exacte sur un nom partiel, pas d'une absence réelle.
+            if result is not None and result.get("kind") == "table" and not result.get("rows"):
+                for cmp in _conditions((best["program"] or {}).get("ast")):
+                    kids = cmp.get("children") or []
+                    if cmp.get("type") != "Compare" or len(kids) != 3 or kids[0].get("value") != "EQ":
+                        continue
+                    t = kids[2].get("candidate") or {}
+                    md = t.get("metadata") or {}
+                    if md.get("input_type") == "ENTITY" and not md.get("attribute") and not md.get("negated"):
+                        gaps.append({"kind": "unknown_value", "fragment": t.get("name"), "column": "",
+                                     "message": f"« {t.get('name')} » n'est pas une valeur connue de la base et "
+                                                "l'égalité exacte ne renvoie rien"})
+                        break
+            ambiguities += gaps
+            for cmp in _conditions((best["program"] or {}).get("ast")):
+                kids = cmp.get("children") or []
+                if cmp.get("type") != "Compare" or len(kids) != 3:
+                    continue
+                negative = kids[0].get("value") == "NEQ" or ((kids[2].get("candidate") or {}).get("metadata") or {}).get(
+                    "negated")
+                col = (kids[1].get("candidate") or {}).get("metadata") or {}
+                if negative and col.get("nullable", True):
+                    warnings.append(f"Les lignes où {col.get('qualified')} est inconnu (NULL) ne sont pas comptées : "
+                                    "une valeur inconnue n'est ni égale ni différente.")
             out["ambiguities"] = ambiguities
             unused = best["coverage"]["unused_hard"]
             if result is None and best["program"]["target"] != "arithmetic":
@@ -366,8 +574,11 @@ class QuestionPipeline:
                 status = "unreliable"
                 warnings.insert(0, f"{info['label']} n'est pas conditionné par la question : ce programme est une "
                                    "génération exploratoire, pas une réponse à la question.")
-            elif unused or loose:
+            elif unused or loose or gaps:
                 status = "partial"
+                if gaps:
+                    warnings.insert(0, "Le programme ne reflète peut-être pas la question : "
+                                    + " ; ".join(g["message"] for g in gaps) + ".")
                 if unused:
                     warnings.insert(0, "Information de la question non utilisée par le programme : "
                                     + ", ".join(f"« {u['text']} » ({u['type']})" for u in unused))
@@ -457,13 +668,13 @@ class QuestionPipeline:
                 res.setdefault("error", "aucune dérivation")
             clock.status.setdefault("validation", "error")
             return res
-        best = min(valid, key=lambda d: (len(d["coverage"]["unused_hard"]), len(d["coverage"]["unused"]),
-                                         -d["log_prob"], d["index"]))
+        best = min(valid, key=lambda d: (len(d["coverage"]["unused_hard"]), len(d.get("gaps", [])),
+                                         len(d["coverage"]["unused"]), -d["log_prob"], d["index"]))
         clock.status["validation"] = clock.status["compilation"] = "ok"
         res.update(ok=True, chosen_derivation=best["index"], steps=best["steps"],
                    decisions=[_step_view(s) for s in best["steps"]], trajectory=best["trajectory"],
                    program=best["program"], reformulation=best["reformulation"], value=best.get("value"),
-                   coverage=best["coverage"], coverage_ratio=best["coverage"]["ratio"],
+                   coverage=best["coverage"], coverage_ratio=best["coverage"]["ratio"], gaps=best.get("gaps", []),
                    unused_hard=[u["text"] for u in best["coverage"]["unused_hard"]], validation=[],
                    rank=(len(best["coverage"]["unused_hard"]), len(best["coverage"]["unused"]),
                          [g for g, _ in opts.grammars].index(gname)))
@@ -495,6 +706,7 @@ class QuestionPipeline:
             q = SQLCompiler().compile_plan(rel, env.schema)
             desc = describe_relational(ast, env.schema)
             d.update(valid=True, coverage=coverage(ast, ctx, rel), reformulation=desc["reformulation"],
+                     gaps=semantic_gaps(ctx.get("question") or "", ctx, ast, rel, env.schema),
                      program={"target": "sql", "dsl": desc["dsl"], "sql": q.text, "params": q.params,
                               "sql_inlined": q.inlined, "columns": q.columns, "ast": ast,
                               "grammar_expression": state.expression()})
@@ -530,6 +742,19 @@ class QuestionPipeline:
             if a["kind"] == "unused":
                 return (f"Je n'ai pas su utiliser « {a['fragment']} » ({a['type']}) dans le programme. "
                         "Pouvez-vous préciser à quelle donnée cette information se rapporte ?")
+        for a in ambiguities:
+            if a["kind"] == "negation":
+                return (f"La négation « {a['fragment']} » n'est pas prise en compte par le programme. Pouvez-vous "
+                        "préciser sur quelle donnée elle porte (par exemple « dont le statut n'est pas … ») ?")
+            if a["kind"] == "grouping":
+                return (f"« {a['fragment']} » demande un regroupement que je n'ai pas su construire. Par quelle "
+                        "colonne voulez-vous regrouper (par exemple « par nom de client ») ?")
+            if a["kind"] == "unknown_value":
+                return (f"Aucune ligne ne vaut exactement « {a['fragment']} ». Voulez-vous les lignes qui "
+                        f"*contiennent* « {a['fragment']} » (par exemple « dont le nom contient {a['fragment']} ») ?")
+            if a["kind"] == "guess":
+                return (f"La question ne nomme pas la colonne utilisée ({a['column']}). Laquelle voulez-vous "
+                        "(par exemple « le prix », « le montant ») ?")
         for a in ambiguities:
             if a["kind"] == "uninterpreted":
                 return (f"Je n'ai pas su interpréter « {a['fragment']} ». S'agit-il d'une valeur (par exemple un "

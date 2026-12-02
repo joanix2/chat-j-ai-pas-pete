@@ -39,8 +39,9 @@ OPERATORS: dict[str, dict[str, tuple[str, str, list[str]]]] = {
                                       _w(r"contenant"),
                                       _w(r"comport(?:e|ent|ant)(?:\s+(?:la\s+chaîne|le\s+texte|le\s+mot))?"),
                                       _w(r"inclu(?:t|ent|ant)\s+(?:la\s+chaîne|le\s+texte|le\s+mot)"),
-                                      # « avec Martin dans leur nom »
-                                      _w(r"dans\s+(?:leur|leurs|son|sa|ses)")]),
+                                      # « avec Martin dans leur nom » : l'opérateur porte sur « avec »/« ayant »
+                                      # pour que la valeur le suive (contrainte after(op) de la grammaire)
+                                      _w(r"(?:avec|ayant)(?=(?:\s+\S+){1,3}\s+dans\s+(?:leur|leurs|son|sa|ses)\s)")]),
         "STARTS_WITH": ("text", "LIKE", [_w(r"commence(?:nt)?\s+par"), _w(r"débute(?:nt)?\s+par")]),
         "ENDS_WITH": ("text", "LIKE", [_w(r"(?:se\s+)?termine(?:nt)?\s+par"), _w(r"finit|finissent\s+par")]),
         "ADD": ("arithmetic", "+", [_w(r"plus"), r"\+", _w(r"ajout(?:é|ée|er)\s+à")]),
@@ -130,7 +131,7 @@ class OperatorExtractor(BaseExtractor):
                 continue  # tiret d'une date ISO
             out.append(document.candidate(
                 type="OPERATOR", start=s, end=e, source="lexicon", extractor=self.name, status=status,
-                normalized_value={"name": n, "symbol": sym, "family": fam, "arity": 2},
+                normalized_value={"name": n, "symbol": sym, "family": fam, "arity": 3 if n == "BETWEEN" else 2},
                 metadata={"phrase": text[s:e]}))
         return out
 

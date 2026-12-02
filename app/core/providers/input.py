@@ -11,6 +11,7 @@ forme d'origine.
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Sequence
 
 from .base import Candidate, ProviderContext, ProviderError, ref_name
@@ -36,6 +37,18 @@ COMPATIBLE: dict[str, tuple[str, ...]] = {
     "DATE_RANGE": ("DATE_RANGE",),
     "ENTITY": ("ENTITY",),
 }
+
+
+# négation qui précède un fragment (« ne sont pas en stock », « non livrées », « hors stock ») : fenêtre courte,
+# pour ne pas rattacher la négation d'une autre proposition
+_NEGATION_BEFORE = re.compile(r"(?:\b(?:pas|non|hors|plus|jamais|aucun(?:e|s|es)?|not|no|non-)\s+(?:\w+\s+){0,2})$", re.I)
+# négations dans toute la question (« sans doublons » est une demande de Distinct, pas une négation)
+NEGATION = re.compile(r"\b(?:ne|n'|n’)\b|\bpas\b|\bjamais\b|\baucun(?:e|s|es)?\b|\bnon\b|\bsauf\b|\bexcepté\b|"
+                      r"\bhormis\b|\bsans\b(?!\s+(?:doublons?|répétition))|\bnot\b|\bexcept\b|\bwithout\b", re.I)
+
+
+def negated_before(text: str, start: int) -> bool:
+    return bool(_NEGATION_BEFORE.search(text[max(0, start - 40):start]))
 
 
 def compatible_input_types(requested: str) -> tuple[str, ...]:
@@ -88,15 +101,39 @@ def _requested(args: Sequence[Any]) -> str:
     return ref_name(args[0]).upper()
 
 
+def _boolean_mentions(ctx: ProviderContext) -> list[Candidate]:
+    """Attribut booléen nommé (« produits en stock ») : condition implicite `attribut = vrai`, ou `faux` sous une
+    négation (« qui ne sont pas en stock »). La valeur garde l'identifiant du fragment de l'attribut."""
+    src = ctx.source("input")
+    text = src.get("question") or ""
+    out = []
+    for c in _inputs(ctx):
+        v = c["normalized_value"]
+        if c["type"] != "ATTRIBUTE" or not isinstance(v, dict) or v.get("type") != "BOOLEAN":
+            continue
+        neg = negated_before(text, c["start"])
+        out.append(Candidate(id=f"in:{c['id']}:bool", name=c["raw_text"], kind="value", type="BOOLEAN",
+                             text=render_literal(not neg),
+                             description=f"« {c['raw_text']} » {'nié' if neg else 'affirmé'} -> {v['qualified']} = "
+                                         f"{'faux' if neg else 'vrai'}",
+                             metadata=_meta(c, value=not neg, attribute=v["qualified"], negated=neg,
+                                            implicit_boolean=True)))
+    return out
+
+
 def _values(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:
     requested = _requested(args)
     allowed = compatible_input_types(requested)
-    out = []
+    out = _boolean_mentions(ctx) if requested == "BOOLEAN" else []
+    text = ctx.source("input").get("question") or ""
     for c in _inputs(ctx):
         if c["type"] in allowed:
             if c["type"] == "ENTITY" and requested == "TEXT" and not isinstance(c["normalized_value"], str):
                 continue
-            out.append(value_candidate(c, requested))
+            v = value_candidate(c, requested)
+            if c["type"] in ("ENTITY", "TEXT") and negated_before(text, c["start"]):
+                v.metadata["negated"] = True  # « qui n'habitent pas à Paris » : égalité implicite niée (NEQ)
+            out.append(v)
     return out
 
 
@@ -156,8 +193,8 @@ def _operators(family: str | None):
             if c["type"] != "OPERATOR":
                 continue
             v = c["normalized_value"]
-            if family == "comparison" and v["family"] not in ("comparison", "text"):
-                continue
+            if family == "comparison" and (v["family"] not in ("comparison", "text") or v.get("arity", 2) != 2):
+                continue  # BETWEEN (ternaire) a sa propre production : @input.between
             if family and family != "comparison" and v["family"] != family:
                 continue
             kind = "comparator" if v["family"] in ("comparison", "text") else "operator"
@@ -169,6 +206,15 @@ def _operators(family: str | None):
     return fn
 
 
+def _between(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
+    """« entre 30 et 40 » : opérateur ternaire. Texte vide : il ne produit pas de nœud, la production `Between`
+    porte le sens (colonne, borne basse, borne haute ; bornes incluses comme en SQL)."""
+    return [Candidate(id=f"in:{c['id']}", name="BETWEEN", kind="comparator", type="BOOLEAN", text="",
+                      description=f"BETWEEN ({c['raw_text']}), bornes incluses",
+                      metadata=_meta(c, symbol="BETWEEN", family="comparison", arity=3))
+            for c in _inputs(ctx) if c["type"] == "OPERATOR" and c["normalized_value"]["name"] == "BETWEEN"]
+
+
 def _aggregations(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
     return [Candidate(id=f"in:{c['id']}", name=c["normalized_value"]["name"], kind="aggregate", type=None,
                       description=f"{c['normalized_value']['name']} ({c['raw_text']})", metadata=_meta(c))
@@ -177,7 +223,7 @@ def _aggregations(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
 
 def _tables(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
     """Tables nommées dans la question, puis tables *impliquées* : cible d'un rôle d'association (« acheteur » ->
-    clients) ou table d'une valeur connue de la base (« Paris » -> lieux). Une table impliquée n'est proposée que si
+    clients), table d'une valeur connue de la base (« Paris » -> lieux) ou d'un attribut nommé (« quantité » -> lignes). Une table impliquée n'est proposée que si
     elle n'est pas déjà nommée ; elle ne consomme pas le fragment (pas de groupe), qui reste disponible comme valeur."""
     out = [Candidate(id=f"in:{c['id']}", name=c["normalized_value"]["table"], kind="table", type="RELATION",
                      description=f"table {c['normalized_value']['table']} (« {c['raw_text']} »)", metadata=_meta(c))
@@ -188,6 +234,9 @@ def _tables(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
             table, why = c["normalized_value"].get("target"), "rôle"
         elif c["type"] == "ENTITY" and (c.get("metadata") or {}).get("table"):
             table, why = c["metadata"]["table"], "valeur"
+        elif c["type"] == "ATTRIBUTE" and c.get("preferred", True):
+            # « la quantité totale commandée » : la quantité est une colonne des lignes de commande
+            table, why = c["normalized_value"].get("table"), "attribut"
         else:
             continue
         if not table or table in named:
@@ -243,14 +292,24 @@ def _neighbors(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:
 def _implicit_equality(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:
     """Comparateur EQ implicite : « clients qui habitent à Bordeaux » ne contient aucun mot d'égalité.
 
-    Il n'est proposé que si la question ne contient aucun comparateur explicite : la dérivation ne peut donc
-    pas inventer d'égalité quand un autre comparateur a été écrit."""
-    if any(c["type"] == "OPERATOR" and c["normalized_value"]["family"] in ("comparison", "text") for c in _inputs(ctx)):
-        return []
-    return [Candidate(id="in:implicit:EQ", name="EQ", kind="comparator", type="BOOLEAN", text="EQ",
-                      description="égalité implicite (aucun comparateur dans la question)",
-                      metadata={"implicit": True, "symbol": "=", "family": "comparison", "arity": 2,
-                                "input_type": "OPERATOR"})]
+    Si la question contient aussi un comparateur explicite, l'égalité implicite est « restreinte » : la contrainte
+    `compatible(a, op)` ne l'accepte que pour une valeur textuelle ou booléenne (« clients de Lyon de plus de 30
+    ans ») ; la dérivation ne peut donc pas remplacer « plus de 30 » par une égalité."""
+    restricted = any(c["type"] == "OPERATOR" and c["normalized_value"]["family"] in ("comparison", "text")
+                     for c in _inputs(ctx))
+    note = " (valeurs textuelles seulement : la question contient un comparateur explicite)" if restricted else ""
+    out = [Candidate(id="in:implicit:EQ", name="EQ", kind="comparator", type="BOOLEAN", text="EQ",
+                     description="égalité implicite" + note,
+                     metadata={"implicit": True, "restricted": restricted, "symbol": "=", "family": "comparison",
+                               "arity": 2, "input_type": "OPERATOR", "negation": False})]
+    text = ctx.source("input").get("question") or ""
+    if any(c["type"] in ("ENTITY", "TEXT") and negated_before(text, c["start"]) for c in _inputs(ctx)):
+        out.append(Candidate(id="in:implicit:NEQ", name="NEQ", kind="comparator", type="BOOLEAN", text="NEQ",
+                             description="différence implicite (valeur niée : « pas à Paris »)" + note,
+                             metadata={"implicit": True, "restricted": restricted, "symbol": "<>",
+                                       "family": "comparison", "arity": 2, "input_type": "OPERATOR",
+                                       "negation": True}))
+    return out
 
 
 def _comparable_columns(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:
@@ -332,7 +391,8 @@ def register_input(registry: ProviderRegistry) -> None:
         ("input.quantities", (), "Quantités physiques normalisées", _by_types("QUANTITY")),
         ("input.money", (), "Montants avec devise", _by_types("MONEY")),
         ("input.operators", (), "Tous les opérateurs de la question", _operators(None)),
-        ("input.comparators", (), "Opérateurs de comparaison", _operators("comparison")),
+        ("input.comparators", (), "Opérateurs de comparaison binaires", _operators("comparison")),
+        ("input.between", (), "Opérateur « entre … et … » (bornes incluses)", _between),
         ("input.arithmetic", (), "Opérateurs arithmétiques", _operators("arithmetic")),
         ("input.aggregations", (), "Agrégations de la question", _aggregations),
         ("input.tables", (), "Tables reconnues dans la question", _tables),

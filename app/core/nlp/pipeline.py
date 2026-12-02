@@ -382,6 +382,7 @@ class NLPPipeline:
 
     def _ambiguities(self, st: _State) -> dict[str, Any]:
         d = st.document
+        d.candidates = split_aggregation_edges(d.candidates)
         groups = resolve_ambiguities(d.candidates)
         st.unrecognized = self._find_unrecognized(st)
         return {"groups": groups, "unrecognized": st.unrecognized}
@@ -440,6 +441,34 @@ def _wtok(t, lemma: bool = False, pos: bool = False) -> WTok:
 
 
 # -- résolution d'ambiguïtés ---------------------------------------------------------------------------------------
+def split_aggregation_edges(candidates: list[SymbolCandidate]) -> list[SymbolCandidate]:
+    """« le montant total des commandes » : un lien d'attribut qui englobe un mot d'agrégation à son bord
+    (« montant total » -> Orders.total) masquerait la somme demandée. L'attribut est raccourci (« montant ») pour
+    que l'agrégation (« total ») reste une interprétation à part entière ; le lien d'origine est gardé en métadonnée."""
+    aggs = [c for c in candidates if c.type == "AGGREGATION"]
+    out = list(candidates)
+    for c in candidates:
+        if c.type != "ATTRIBUTE" or c.status == "manual":
+            continue
+        for g in aggs:
+            if g.start == c.start and g.end < c.end:
+                cut = c.raw_text[g.end - c.start:]
+                lead = len(cut) - len(cut.lstrip())
+                start, end, text = g.end + lead, c.end, cut.strip()
+            elif g.end == c.end and g.start > c.start:
+                start, end, text = c.start, c.start + len(c.raw_text[:g.start - c.start].rstrip()), \
+                    c.raw_text[:g.start - c.start].strip()
+            else:
+                continue
+            if len(text) < 3:
+                continue
+            out[out.index(c)] = c.model_copy(deep=True, update={
+                "id": f"{c.id}:trim{start}-{end}", "start": start, "end": end, "raw_text": text,
+                "metadata": {**c.metadata, "trimmed_from": {"id": c.id, "raw_text": c.raw_text}}})
+            break
+    return out
+
+
 def resolve_ambiguities(candidates: list[SymbolCandidate]) -> dict[str, list[str]]:
     """Regroupe les candidats qui se chevauchent ; désigne l'interprétation préférée par règles explicites.
 

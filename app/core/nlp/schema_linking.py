@@ -172,7 +172,11 @@ class SchemaLinker:
                     if term not in seen:
                         seen.add(term)
                         out.append(mk(term, "alias" if term.origin == "alias" else "lemma"))
-        if not out and len(window) <= 2 and not any(t.is_stop for t in window) and len(f) >= 5 and f.replace(" ", "").isalpha():
+        # un nom propre (majuscule hors début de phrase : « Paris ») n'est jamais rapproché approximativement d'un
+        # terme du schéma (« Paris » ~ « prix ») : c'est une valeur, au mieux reconnue par le gazetteer
+        proper = any(t.i > 0 and t.text[:1].isupper() and not t.text.isupper() for t in window)
+        if not out and not proper and len(window) <= 2 and not any(t.is_stop for t in window) and len(f) >= 5 \
+                and f.replace(" ", "").isalpha():
             keys = list(self._by_key)
             for cand in process.extract(key, keys, scorer=Levenshtein.distance, score_cutoff=self.levenshtein_max,
                                         limit=3):
