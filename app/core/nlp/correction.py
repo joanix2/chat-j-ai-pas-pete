@@ -21,7 +21,7 @@ from .models import Correction, ProtectedSpan
 from .normalization.text import MappedText, fold
 
 DATA = Path(__file__).parent / "data"
-NEVER_CORRECT = {"quoted", "identifier", "email", "url", "number"}
+NEVER_CORRECT = {"quoted", "identifier", "email", "url", "number", "lexicon"}
 REAL_WORD_COUNT = 100_000  # un mot attesté au-delà de ce seuil n'est jamais « corrigé » vers le vocabulaire métier
 
 
@@ -54,7 +54,7 @@ def _max_distance(word: str) -> int:
 
 class SpellCorrector:
     def __init__(self, lang: str, vocabulary: dict[str, tuple[str, str]] | None = None, use_symspell: bool = True,
-                 apply: tuple[str, ...] = ("schema", "values")) -> None:
+                 apply: tuple[str, ...] = ("schema", "values", "symspell")) -> None:
         self.lang = lang
         self.vocab = vocabulary or {}
         self.sym = symspell(lang) if use_symspell else None

@@ -127,7 +127,7 @@ def _date_ranges(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
         out.append(Candidate(
             id=f"in:{c['id']}", name=c["raw_text"], kind="range", type="DATE_RANGE", text="",
             description=f"période {v.get('start')} -> {v.get('end')}",
-            metadata=_meta(c, value=v, range_start=v.get("start"), range_end=v.get("end"),
+            metadata=_meta(c, value=v, range_start=v.get("start"), range_end=v.get("end_exclusive") or v.get("end"),
                            granularity=v.get("granularity"), open_end=v.get("open_end", False),
                            open_start=v.get("open_start", False))))
     return out
@@ -156,9 +156,11 @@ def _operators(family: str | None):
             if c["type"] != "OPERATOR":
                 continue
             v = c["normalized_value"]
-            if family and v["family"] != family:
+            if family == "comparison" and v["family"] not in ("comparison", "text"):
                 continue
-            kind = "comparator" if v["family"] == "comparison" else "operator"
+            if family and family != "comparison" and v["family"] != family:
+                continue
+            kind = "comparator" if v["family"] in ("comparison", "text") else "operator"
             text = v["name"] if kind == "comparator" else v["symbol"]
             out.append(Candidate(id=f"in:{c['id']}", name=v["name"], kind=kind, type="BOOLEAN" if kind == "comparator" else None,
                                  text=text, description=f"{v['name']} ({c['raw_text']})",
@@ -174,9 +176,27 @@ def _aggregations(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
 
 
 def _tables(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
-    return [Candidate(id=f"in:{c['id']}", name=c["normalized_value"]["table"], kind="table", type="RELATION",
-                      description=f"table {c['normalized_value']['table']} (« {c['raw_text']} »)", metadata=_meta(c))
-            for c in _inputs(ctx) if c["type"] == "TABLE"]
+    """Tables nommées dans la question, puis tables *impliquées* : cible d'un rôle d'association (« acheteur » ->
+    clients) ou table d'une valeur connue de la base (« Paris » -> lieux). Une table impliquée n'est proposée que si
+    elle n'est pas déjà nommée ; elle ne consomme pas le fragment (pas de groupe), qui reste disponible comme valeur."""
+    out = [Candidate(id=f"in:{c['id']}", name=c["normalized_value"]["table"], kind="table", type="RELATION",
+                     description=f"table {c['normalized_value']['table']} (« {c['raw_text']} »)", metadata=_meta(c))
+           for c in _inputs(ctx) if c["type"] == "TABLE"]
+    named = {c.name for c in out}
+    for c in _inputs(ctx):
+        if c["type"] == "RELATIONSHIP" and c.get("preferred", True):
+            table, why = c["normalized_value"].get("target"), "rôle"
+        elif c["type"] == "ENTITY" and (c.get("metadata") or {}).get("table"):
+            table, why = c["metadata"]["table"], "valeur"
+        else:
+            continue
+        if not table or table in named:
+            continue
+        named.add(table)
+        out.append(Candidate(id=f"in:implied:{table}", name=table, kind="table", type="RELATION",
+                             description=f"table {table} impliquée par le {why} « {c['raw_text']} »",
+                             metadata={**_meta(c), "group": None, "implied": True, "implied_by": c["id"]}))
+    return out
 
 
 def _attributes(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
@@ -201,9 +221,23 @@ def _columns(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:
 
 
 def _neighbors(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:
-    """Tables de la question reliées (clé étrangère) à une table de la relation et pas encore présentes."""
+    """Tables de la question (nommées ou impliquées) reliées à une table de la relation et pas encore présentes, puis
+    les tables d'association (entités portant au moins deux clés étrangères, non nommées) qui mènent à une table de
+    la question encore absente : « produits des commandes » passe par la table de lignes de commande."""
     reachable = {c.name for c in _rel_neighbors(ctx, args)}
-    return [c for c in _tables(ctx, ()) if c.name in reachable]
+    wanted = _tables(ctx, ())
+    out = [c for c in wanted if c.name in reachable]
+    present = set(_src_tables(args[0]))
+    missing = {c.name for c in wanted} - present - reachable
+    if missing:
+        schema = ctx.source("schema")
+        for t in sorted(reachable - {c.name for c in out}):
+            fks = [r for r in schema.relationships if r.source == t]
+            if len(fks) >= 2 and any(r.target in missing for r in fks):
+                out.append(Candidate(id=f"in:bridge:{t}", name=t, kind="table", type="RELATION",
+                                     description=f"table d'association {t} (vers {', '.join(sorted(missing))})",
+                                     metadata={"bridge": True}))
+    return out
 
 
 def _implicit_equality(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:
@@ -211,7 +245,7 @@ def _implicit_equality(ctx: ProviderContext, args: Sequence[Any]) -> list[Candid
 
     Il n'est proposé que si la question ne contient aucun comparateur explicite : la dérivation ne peut donc
     pas inventer d'égalité quand un autre comparateur a été écrit."""
-    if any(c["type"] == "OPERATOR" and c["normalized_value"]["family"] == "comparison" for c in _inputs(ctx)):
+    if any(c["type"] == "OPERATOR" and c["normalized_value"]["family"] in ("comparison", "text") for c in _inputs(ctx)):
         return []
     return [Candidate(id="in:implicit:EQ", name="EQ", kind="comparator", type="BOOLEAN", text="EQ",
                       description="égalité implicite (aucun comparateur dans la question)",
@@ -249,11 +283,11 @@ def _counts(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
 
 
 def _range_comparator(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:
-    """Comparateur d'une période ouverte : GTE (« depuis ») ou LTE (« avant ») ; aucun pour une période fermée."""
+    """Comparateur d'une période ouverte : GTE (« depuis ») ou LT (« avant », borne exclue) ; aucun si fermée."""
     r = args[0]
     if not isinstance(r, Candidate) or r.kind != "range":
         raise ProviderError("@input.range_comparator attend une période")
-    name = "GTE" if r.metadata.get("open_end") else "LTE" if r.metadata.get("open_start") else None
+    name = "GTE" if r.metadata.get("open_end") else "LT" if r.metadata.get("open_start") else None
     if name is None:
         return []
     return [Candidate(id=f"{r.id}:{name}", name=name, kind="comparator", type="BOOLEAN", text=name,
@@ -286,8 +320,8 @@ def register_input(registry: ProviderRegistry) -> None:
         ("input.integers", (), "Nombres entiers", _by_types("INTEGER")),
         ("input.dates", (), "Dates et heures", _by_types("DATE", "TIME")),
         ("input.date_ranges", (), "Périodes (intervalles de dates)", _date_ranges),
-        ("input.range_start", ("range",), "Borne de début d'une période", _range_edge("start", True)),
-        ("input.range_end", ("range",), "Borne de fin d'une période", _range_edge("end", True)),
+        ("input.range_start", ("range",), "Borne de début (incluse) d'une période", _range_edge("start", True)),
+        ("input.range_end", ("range",), "Borne de fin (exclue) d'une période", _range_edge("end", True)),
         ("input.range_bound", ("range",), "Borne d'une période ouverte", _range_bound),
         ("input.range_comparator", ("range",), "Comparateur d'une période ouverte", _range_comparator),
         ("input.comparable_columns", ("source",), "Colonnes d'une relation comparables à une valeur de la question",

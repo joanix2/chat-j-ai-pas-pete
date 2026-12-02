@@ -1,8 +1,11 @@
 """Modèles de décision, strictement séparés du moteur symbolique.
 
 Un modèle ne fait que *choisir* parmi des actions déjà masquées par le moteur : il ne peut donc pas
-contourner les contraintes. `NeuralDecisionModel` (appris) vit dans `learned.py`.
-implémenté.
+contourner les contraintes. `NeuralDecisionModel` (appris) vit dans `learned.py`, `HeuristicDecisionModel` dans
+`heuristic.py`.
+
+Interface commune : `select(state, actions)` et, facultatif, `distribution(state, actions)` qui expose la
+distribution de tirage du modèle (None si le modèle n'en a pas, comme le modèle manuel).
 """
 from __future__ import annotations
 
@@ -17,9 +20,23 @@ from ..transition import Action, State, TransitionError
 class DecisionModel(ABC):
     name = "abstract"
 
+    #: le modèle répond-il à une question (True) ou explore-t-il la grammaire au hasard (False) ?
+    conditioned = False
+
     @abstractmethod
     def select(self, state: State, available_actions: Sequence[Action]) -> Action:
         """Choisit une action parmi `available_actions` (non vide)."""
+
+    def distribution(self, state: State, available_actions: Sequence[Action]) -> list[float] | None:
+        """Probabilités de tirage des actions (même ordre), ou None si le modèle n'en fournit pas."""
+        return None
+
+
+def normalize(weights: Sequence[float]) -> list[float]:
+    total = float(sum(weights))
+    if total <= 0:
+        return [1 / len(weights)] * len(weights)
+    return [w / total for w in weights]
 
 
 def _require(actions: Sequence[Action]) -> list[Action]:
@@ -38,6 +55,10 @@ class RandomDecisionModel(DecisionModel):
 
     def select(self, state: State, available_actions: Sequence[Action]) -> Action:
         return self._rng.choice(_require(available_actions))
+
+    def distribution(self, state: State, available_actions: Sequence[Action]) -> list[float] | None:
+        n = len(_require(available_actions))
+        return [1 / n] * n
 
 
 class WeightedDecisionModel(DecisionModel):
@@ -77,6 +98,9 @@ class WeightedDecisionModel(DecisionModel):
         if sum(w) <= 0:
             return self._rng.choice(actions)
         return self._rng.choices(actions, weights=w, k=1)[0]
+
+    def distribution(self, state: State, available_actions: Sequence[Action]) -> list[float] | None:
+        return normalize([self.weight_of(state, a) for a in _require(available_actions)])
 
 
 class ManualDecisionRequired(TransitionError):

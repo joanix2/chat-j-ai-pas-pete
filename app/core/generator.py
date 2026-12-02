@@ -16,7 +16,17 @@ ModelFactory = Callable[[int], DecisionModel]  # graine de l'arbre -> modèle
 
 
 class GenerationError(RuntimeError):
-    """Aucune dérivation complète trouvée (impasses non résolues dans la limite de retours arrière)."""
+    """Aucune dérivation complète trouvée (impasses non résolues dans la limite de retours arrière).
+
+    `steps` : décisions de la dernière branche explorée avant l'abandon ; `tree` : arbre partiel correspondant
+    (inspection des décisions ayant échoué)."""
+
+    def __init__(self, message: str, steps: list["DecisionStep"] | None = None, tree: dict[str, Any] | None = None,
+                 blocked: dict[str, Any] | None = None):
+        super().__init__(message)
+        self.steps = steps or []
+        self.tree = tree
+        self.blocked = blocked
 
 
 @dataclass
@@ -48,6 +58,7 @@ class DecisionStep:
     depth: int
     node_count: int
     bindings: dict[str, Any]
+    probabilities: list[float] | None = None  # distribution du modèle sur `available` (si fournie)
 
 
 @dataclass
@@ -71,7 +82,7 @@ class Generation:
 def unknown_weight_keys(grammar: CompiledGrammar, weights: Iterable[str]) -> list[str]:
     """Clés de pondération qui ne désignent ni une production, ni un candidat (`kind:`/`type:name`)."""
     known = {p.id for p in grammar.grammar.productions()}
-    return sorted(k for k in set(weights) if k not in known and ":" not in k and "#" not in k)
+    return sorted(k for k in set(weights) if k not in known and ":" not in k)
 
 
 def default_model_factory(weights: dict[str, float]) -> ModelFactory:
@@ -87,10 +98,12 @@ class _Frame:
     forbidden: list[tuple[Action, str]]
     excluded: set[str] = field(default_factory=set)
     selected: Action | None = None
+    probabilities: list[float] | None = None
 
 
 def run_derivation(
-    engine: TransitionEngine, grammar: CompiledGrammar, model: DecisionModel, max_backtracks: int = 200
+    engine: TransitionEngine, grammar: CompiledGrammar, model: DecisionModel, max_backtracks: int = 200,
+    record_probabilities: bool = True,
 ) -> tuple[State, list[DecisionStep], int]:
     """Dérive un arbre complet. Une impasse (symbole dynamique sans candidat admissible) provoque un
     retour arrière borné : l'action menant à l'impasse est écartée puis une autre est tirée.
@@ -120,7 +133,7 @@ def run_derivation(
                     del frames[culprit + 1:]
                     frames[culprit].excluded.add(frames[culprit].selected.id)  # type: ignore[union-attr]
                     if backtracks > max_backtracks:
-                        raise GenerationError(f"impasse de dérivation ({backtracks} retour(s) arrière)")
+                        raise _failure(engine, frames, backtracks)
                     continue
                 parent = focus.parent if focus is not None else None
                 target = next((i for i in range(len(frames) - 2, -1, -1)
@@ -131,31 +144,54 @@ def run_derivation(
                     del frames[target + 1:]
                     frames[target].excluded.add(frames[target].selected.id)  # type: ignore[union-attr]
                     if backtracks > max_backtracks:
-                        raise GenerationError(f"impasse de dérivation ({backtracks} retour(s) arrière)")
+                        raise _failure(engine, frames, backtracks)
                     continue
             frames.pop()
             backtracks += 1
             if not frames or backtracks > max_backtracks:
-                raise GenerationError(f"impasse de dérivation ({backtracks} retour(s) arrière)")
+                raise _failure(engine, frames, backtracks)
             assert frames[-1].selected is not None
             frames[-1].excluded.add(frames[-1].selected.id)
         frame.selected = model.select(frame.state, remaining)
+        if record_probabilities:
+            dist = model.distribution(frame.state, remaining)
+            if dist is not None:  # projetée sur toutes les actions autorisées (0 pour les actions déjà écartées)
+                by_id = dict(zip((a.id for a in remaining), dist))
+                frame.probabilities = [round(by_id.get(a.id, 0.0), 6) for a in frame.actions]
         state = engine.transition(frame.state, frame.selected)
 
+    return state, _steps(engine, frames, state), backtracks
+
+
+def _steps(engine: TransitionEngine, frames: list[_Frame], final: State) -> list[DecisionStep]:
     steps: list[DecisionStep] = []
     for i, fr in enumerate(frames):
         focus = engine.focus(fr.state)
-        assert focus is not None and fr.selected is not None
-        after = frames[i + 1].state if i + 1 < len(frames) else state
+        if focus is None or fr.selected is None:
+            break
+        after = frames[i + 1].state if i + 1 < len(frames) else final
         scope = fr.state.scopes.get(focus.parent, {}) if focus.parent is not None else {}
         steps.append(DecisionStep(
             step=i + 1, node_id=focus.id, rule=focus.symbol, kind=fr.selected.kind,
             pending=fr.state.pending_symbols(), available=fr.actions, forbidden=fr.forbidden,
             selected=fr.selected, selected_index=fr.actions.index(fr.selected), node_depth=focus.depth,
             depth=after.depth, node_count=after.node_count,
-            bindings={k: getattr(v, "id", v) for k, v in scope.items()},
+            bindings={k: getattr(v, "id", v) for k, v in scope.items()}, probabilities=fr.probabilities,
         ))
-    return state, steps, backtracks
+    return steps
+
+
+def _failure(engine: TransitionEngine, frames: list[_Frame], backtracks: int) -> GenerationError:
+    """Erreur d'impasse avec la branche la plus récente (décisions prises) et le nœud bloqué."""
+    last = frames[-1] if frames else None
+    blocked = None
+    if last is not None:
+        focus = engine.focus(last.state)
+        blocked = {"node": None if focus is None else {"id": focus.id, "symbol": focus.symbol, "kind": focus.kind},
+                   "forbidden": [{"id": a.id, "label": a.label, "reason": r} for a, r in last.forbidden[:20]]}
+    tree = last.state.tree() if last is not None else None
+    return GenerationError(f"impasse de dérivation ({backtracks} retour(s) arrière)",
+                           _steps(engine, frames, last.state) if last else [], tree, blocked)
 
 
 def generate(

@@ -47,15 +47,22 @@ class _Builder:
             if p.op == "IS_NOT_NULL":
                 return exp.Not(this=exp.Is(this=c, expression=exp.Null()))
             assert p.value is not None
-            v = self.param(_day_end(p.col, p.value.value) if p.op in ("LTE", "GT") else p.value.value)
+            raw = p.value.value
+            if p.op in ("CONTAINS", "STARTS_WITH", "ENDS_WITH"):  # motif LIKE construit ici, jamais par l'utilisateur
+                raw = {"CONTAINS": "%{}%", "STARTS_WITH": "{}%", "ENDS_WITH": "%{}"}[p.op].format(raw)
+            v = self.param(_day_end(p.col, raw) if p.op in ("LTE", "GT") else raw)
             cls = {"EQ": exp.EQ, "NEQ": exp.NEQ, "GT": exp.GT, "GTE": exp.GTE, "LT": exp.LT, "LTE": exp.LTE,
-                   "LIKE": exp.Like}.get(p.op)
+                   "LIKE": exp.Like, "CONTAINS": exp.Like, "STARTS_WITH": exp.Like, "ENDS_WITH": exp.Like}.get(p.op)
             if cls is None:
                 raise CompileError(f"comparateur non pris en charge : {p.op}")
             return cls(this=c, expression=v)
         if isinstance(p, P.Between):
             return exp.Between(this=_column(p.col), low=self.param(p.low.value),
                                high=self.param(_day_end(p.col, p.high.value)))
+        if isinstance(p, P.BetweenDates):  # semi-ouvert : début inclus, fin exclue
+            c = _column(p.col)
+            return exp.And(this=exp.GTE(this=c, expression=self.param(p.start.value)),
+                           expression=exp.LT(this=c.copy(), expression=self.param(p.end.value)))
         if isinstance(p, P.InList):
             return exp.In(this=_column(p.col), expressions=[self.param(v.value) for v in p.values])
         if isinstance(p, P.And):
@@ -69,7 +76,7 @@ class _Builder:
 
     def wrap(self, p: P.Pred) -> exp.Expression:
         e = self.pred(p)
-        return exp.Paren(this=e) if isinstance(p, (P.And, P.Or)) else e
+        return exp.Paren(this=e) if isinstance(p, (P.And, P.Or, P.BetweenDates)) else e
 
 
 def _flatten(rel: P.Rel) -> dict[str, Any]:

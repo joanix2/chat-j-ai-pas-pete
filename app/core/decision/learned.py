@@ -1,6 +1,7 @@
 """Modèle de décision appris générique (neuronal ou tabulaire) et registre des modèles entraînés."""
 from __future__ import annotations
 
+import json
 import math
 import random
 import threading
@@ -35,6 +36,7 @@ class NeuralDecisionModel(DecisionModel):
     """Modèle appris : softmax **uniquement** sur les actions autorisées par le moteur (`available_actions`)."""
 
     name = "neural"
+    conditioned = True
 
     def __init__(self, scorer: Scorer, context: Mapping[str, Any], encoder: Any = None, seed: int | None = None,
                  greedy: bool = False, temperature: float = 1.0):
@@ -51,6 +53,9 @@ class NeuralDecisionModel(DecisionModel):
         if len(actions) == 1:
             return np.ones(1)
         return softmax(self.scorer.scores(state, actions, self.feat) / self.temperature)
+
+    def distribution(self, state: State, available_actions: Sequence[Action]) -> list[float] | None:
+        return [float(x) for x in self.probabilities(state, available_actions)]
 
     def select(self, state: State, available_actions: Sequence[Action]) -> Action:
         actions = _require(available_actions)
@@ -80,9 +85,40 @@ class ModelRegistry:
         if self.directory is not None and getattr(trained, "kind", "") == "neural":
             try:
                 trained.save(self.directory / f"{model_id}.pt")
+                (self.directory / f"{model_id}.json").write_text(json.dumps(meta, ensure_ascii=False, default=str),
+                                                                encoding="utf-8")
             except Exception:  # noqa: BLE001 - la persistance disque est facultative
                 pass
         return model_id
+
+    def load_directory(self) -> list[str]:
+        """Recharge les politiques neuronales enregistrées (`<id>.pt` + `<id>.json`) ; ignore les fichiers illisibles."""
+        if self.directory is None or not self.directory.is_dir():
+            return []
+        loaded = []
+        for pt in sorted(self.directory.glob("*.pt")):
+            if pt.stem in self._models:
+                continue
+            try:
+                from .neural import TrainedPolicy
+
+                trained = TrainedPolicy.load(pt)
+                meta_path = pt.with_suffix(".json")
+                meta = json.loads(meta_path.read_text(encoding="utf-8")) if meta_path.is_file() else {}
+            except Exception:  # noqa: BLE001 - modèle d'une version incompatible, torch absent...
+                continue
+            with self._lock:
+                self._models[pt.stem] = {"trained": trained, "meta": {**meta, "source": meta.get("source", "disque")}}
+            loaded.append(pt.stem)
+        return loaded
+
+    def delete(self, model_id: str) -> bool:
+        with self._lock:
+            found = self._models.pop(model_id, None) is not None
+        if self.directory is not None:
+            for ext in (".pt", ".json"):
+                (self.directory / f"{model_id}{ext}").unlink(missing_ok=True)
+        return found
 
     def get(self, model_id: str | None) -> dict[str, Any]:
         with self._lock:

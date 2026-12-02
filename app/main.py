@@ -1,26 +1,66 @@
+"""Application FastAPI : API JSON (`/api/*`) et quatre onglets — Syntaxe, Sémantique, Décision, Chat."""
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .api import data, decision, generation, grammar, nlp, schema, store, transition
+from .api import chat, data, decision, generation, grammar, nlp, schema, semantics, store, transition
+from .config import settings
+from .core.decision.learned import REGISTRY
 
 BASE_DIR = Path(__file__).resolve().parent
 
-app = FastAPI(title="Neuro-Symbolic Grammar Playground", version="0.3.0",
-              description="Grammaires, réseau de transition, NLP local, fournisseurs d'entrée dynamiques "
-                          "et modèles de décision interchangeables")
-for r in (grammar, schema, data, nlp, generation, transition, store, decision):
+TABS = [("syntax", "Syntaxe"), ("semantics", "Sémantique"), ("decision", "Décision"), ("chat", "Chat")]
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    REGISTRY.set_directory(settings.models_dir)
+    REGISTRY.load_directory()
+    yield
+
+
+app = FastAPI(title="Neuro-Symbolic Playground", version="0.4.0", lifespan=lifespan,
+              description="Question en langage naturel -> programme symbolique (AST) -> SQL -> SQLite, "
+                          "avec NLP local, recherche sémantique, grammaire contextuelle et modèles de décision "
+                          "interchangeables")
+for r in (grammar, schema, data, nlp, semantics, generation, transition, store, decision, chat):
     app.include_router(r.router)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 templates = Jinja2Templates(directory=BASE_DIR / "templates")
 
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-def index(request: Request) -> HTMLResponse:
-    return templates.TemplateResponse(request, "index.html", {"version": app.version})
+def _page(request: Request, tab: str) -> HTMLResponse:
+    return templates.TemplateResponse(request, f"{tab}.html", {"version": app.version, "tabs": TABS, "tab": tab,
+                                                               "question": request.query_params.get("q", "")})
+
+
+@app.get("/", include_in_schema=False)
+def index() -> RedirectResponse:
+    return RedirectResponse("/chat")
+
+
+@app.get("/syntax", response_class=HTMLResponse, include_in_schema=False)
+def syntax_page(request: Request) -> HTMLResponse:
+    return _page(request, "syntax")
+
+
+@app.get("/semantics", response_class=HTMLResponse, include_in_schema=False)
+def semantics_page(request: Request) -> HTMLResponse:
+    return _page(request, "semantics")
+
+
+@app.get("/decision", response_class=HTMLResponse, include_in_schema=False)
+def decision_page(request: Request) -> HTMLResponse:
+    return _page(request, "decision")
+
+
+@app.get("/chat", response_class=HTMLResponse, include_in_schema=False)
+def chat_page(request: Request) -> HTMLResponse:
+    return _page(request, "chat")

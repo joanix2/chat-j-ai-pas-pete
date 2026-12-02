@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 
 from ..core.decision.heuristic import HeuristicDecisionModel
 from ..core.nodes import normalize_ast
-from ..core.transition import TransitionEngine, TransitionError
+from ..core.transition import LimitsError, TransitionEngine, TransitionError
 from ..services import compile_and_run, compiled_grammar, derivation_context, http_error, resolve_schema
 from .generation import InputRequest, Limits, prepare_input
 from .grammar import GrammarRequest
@@ -30,6 +30,9 @@ def _session(req: TransitionRequest):
     engine = TransitionEngine(derivation_context(schema, input_ctx), req.max_depth, req.max_nodes)
     try:
         state = engine.initial_state(c)
+    except LimitsError as e:
+        raise http_error(422, f"Limites infaisables : {e}") from None
+    try:
         for aid in req.trajectory:
             state = engine.transition(state, engine.action_by_id(state, aid))
     except TransitionError as e:

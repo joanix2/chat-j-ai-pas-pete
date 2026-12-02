@@ -1,16 +1,20 @@
 # Algèbre relationnelle pilotée par une question : tables, attributs, comparateurs, valeurs, agrégations et
 # périodes viennent des candidats @input.* ; le schéma ne sert qu'à relier les tables et à typer les colonnes.
-# Produit le même AST que examples/relational.bnf (même compilateur SQL).
+# Produit le même AST que examples/relational.bnf (même compilateur SQL), plus `BetweenDates` : période
+# semi-ouverte, début inclus et fin exclue (`start <= colonne < end_exclusive`).
 @start Query
-@drop "(" ")" "," "SCAN" "JOIN" "FILTER" "PROJECT" "SUMMARY" "GROUP" "AND" "BETWEEN" "COUNT" "*"
+@drop "(" ")" "," "SCAN" "JOIN" "FILTER" "PROJECT" "DISTINCT" "SUMMARY" "GROUP" "AND" "BETWEENDATES" "COUNT" "*"
 @collapse Query Body Source Pred
 
 Query ::= Body
 
 Body ::= Source(s) [4]
-       | "PROJECT" "(" Source(s) "," Cols(s) ")" [1] -> Project
+       | Proj(s) [1]
+       | "DISTINCT" "(" Proj(s) ")" [1] -> Distinct
        | "SUMMARY" "(" Source(s) "," Agg(s) ")" [3] -> Summary
        | "GROUP" "(" Source(s) "," @input.columns(s) as k "," Agg(s) ")" [1] -> Group
+
+Proj(?s) ::= "PROJECT" "(" Source(s) "," Cols(s) ")" -> Project
 
 Source(?s) ::= Rel(s) [4]
              | "FILTER" "(" Rel(s) "," Pred(s) ")" [3] -> Filter
@@ -26,7 +30,7 @@ Pred(s) ::= Cmp(s) [10]
 
 Cmp(s) ::= @input.comparators as op where unused() "(" @input.comparable_columns(s) as a "," @input.values(type(a)) as v where compatible(a) where after(op) where unused() ")" [6] -> Compare
          | @input.implicit_equality(a) as op "(" @input.comparable_columns(s) as a "," @input.values(type(a)) as v where compatible(a) where unused() ")" [6] -> Compare
-         | "BETWEEN" "(" @input.temporal_columns(s) as a "," @input.date_ranges as r where unused() @input.range_start(r) as lo "," @input.range_end(r) as hi ")" [5] -> Between
+         | "BETWEENDATES" "(" @input.temporal_columns(s) as a "," @input.date_ranges as r where unused() @input.range_start(r) as lo "," @input.range_end(r) as hi ")" [5] -> BetweenDates
          | @input.date_ranges as r where unused() @input.range_comparator(r) as op "(" @input.temporal_columns(s) as a "," @input.range_bound(r) as v ")" [5] -> Compare
 
 Agg(s) ::= @input.counts as f where unused() "(" "*" ")" [1] -> CountAll

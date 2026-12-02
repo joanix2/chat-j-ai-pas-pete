@@ -71,6 +71,12 @@ class Relationship(BaseModel):
     kind: Literal["many_to_one", "one_to_one"] = "many_to_one"
     on_delete: Literal["NO ACTION", "CASCADE", "SET NULL", "RESTRICT"] = "NO ACTION"
     description: str = ""
+    # rôle UML de la cible vue depuis la source (« acheteur », « commercial ») et ses synonymes : distingue deux
+    # associations vers la même entité ; sans effet sur la base
+    role: str = ""
+    aliases: list[str] = Field(default_factory=list)
+    source_cardinality: str = "0..N"
+    target_cardinality: str = "1"
 
     @property
     def label(self) -> str:

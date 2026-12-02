@@ -1,26 +1,11 @@
-<!doctype html>
-<html lang="fr" data-theme="dark">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Grammar Playground</title>
-  <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
-  <script src="{{ url_for('static', path='js/vendor/d3.min.js') }}"></script>
-  <script>
-    document.documentElement.dataset.theme = localStorage.getItem("gp-theme") ||
-      (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
-  </script>
-</head>
-<body>
-  <header id="topbar">
-    <div class="brand">Grammar Playground <small>v{{ version }}</small></div>
-    <label>Exemple <select id="example-select"></select></label>
-    <label>Symbole initial <select id="start-select"></select></label>
-    <div class="spacer"></div>
+{% extends "base.html" %}
+{% block title %}Décision · Neuro-Symbolic Playground{% endblock %}
+{% block topbar %}
+    <label class="topsel">Grammaire <select id="example-select"></select></label>
+    <label class="topsel">Symbole initial <select id="start-select"></select></label>
     <span id="compile-status" class="status">…</span>
-    <button id="theme-toggle" title="Basculer thème clair / sombre">Thème</button>
-  </header>
-
+{% endblock %}
+{% block content %}
   <div id="workspace">
     <div id="top-row">
       <section class="panel" id="panel-left">
@@ -30,11 +15,18 @@
           <textarea id="grammar-input" spellcheck="false" wrap="off" aria-label="Éditeur de grammaire"></textarea>
         </div>
         <details id="gen-settings" open>
-          <summary>Génération</summary>
+          <summary>Génération et décision</summary>
           <form id="gen-form" autocomplete="off">
-            <label>Nombre d'arbres <input type="number" id="p-count" min="1" max="200" value="5"></label>
+            <label class="wide">Question (génération conditionnée ; vide = génération libre)
+              <textarea id="p-question" spellcheck="false" placeholder="Quelles commandes dépassent 500 euros ?">{{ question }}</textarea>
+            </label>
+            <label>Modèle de décision <select id="p-model"></select></label>
+            <label id="p-neural-wrap" hidden>Modèle entraîné <select id="p-neural"></select></label>
+            <label class="check"><input type="checkbox" id="p-greedy" checked> glouton (action la plus probable)</label>
+            <label class="check"><input type="checkbox" id="p-execute" checked> exécuter le SQL (lecture seule)</label>
+            <label>Nombre d'arbres <input type="number" id="p-count" min="1" max="200" value="1"></label>
             <label>Graine (vide = aléatoire) <input type="number" id="p-seed" min="0" placeholder="aléatoire"></label>
-            <label>Profondeur max <input type="number" id="p-depth" min="0" max="200" value="12"></label>
+            <label>Profondeur max <input type="number" id="p-depth" min="0" max="200" value="16"></label>
             <label>Nœuds max <input type="number" id="p-nodes" min="1" max="2000" value="200"></label>
             <label class="wide">Pondérations (JSON, clé = identifiant de production)
               <textarea id="p-weights" spellcheck="false" placeholder='{"Table#0": 3, "Value#1": 0.5}'></textarea>
@@ -42,6 +34,7 @@
             <div class="row wide">
               <button type="submit" class="primary" id="btn-generate">Générer</button>
               <button type="button" id="btn-manual" title="Construire un arbre action par action via l'API de transition">Dérivation manuelle</button>
+              <button type="button" id="btn-answer" title="Pipeline complet : question -> AST -> SQL -> résultat">Répondre</button>
             </div>
             <div class="row wide">
               <button type="button" id="btn-export-json">Export JSON</button>
@@ -74,6 +67,8 @@
           <div><span class="l-prod"></span>production (alternative)</div>
           <div><span class="l-term"></span>terminal</div>
           <div><span class="l-rec"></span>transition récursive</div>
+          <div title="Vue « Actions » : actions autorisées par le moteur à l'étape courante"><span style="border-color:var(--ok)"></span>action autorisée</div>
+          <div title="Vue « Actions » : action choisie par le modèle"><span style="border-color:var(--focus);background:var(--focus)"></span>action choisie</div>
         </div>
       </section>
 
@@ -113,6 +108,9 @@
         <button class="tab active" data-tab="expression">Expression</button>
         <button class="tab" data-tab="json">JSON</button>
         <button class="tab" data-tab="trajectory">Trajectoire</button>
+        <button class="tab" data-tab="sql">SQL &amp; résultats</button>
+        <button class="tab" data-tab="pipeline">Pipeline</button>
+        <button class="tab" data-tab="bench">Modèles &amp; benchmark</button>
         <button class="tab" data-tab="diagnostics">Diagnostics <span class="count" id="diag-count">0</span></button>
       </div>
       <div class="tab-content active" id="tab-expression">
@@ -131,10 +129,11 @@
         <pre id="json-view"></pre>
       </div>
       <div class="tab-content" id="tab-trajectory"></div>
+      <div class="tab-content" id="tab-sql"><span class="muted">Générer un arbre : son AST est compilé en SQL puis exécuté sur la base du schéma actif.</span></div>
+      <div class="tab-content" id="tab-pipeline"><span class="muted">« Répondre » exécute le pipeline complet (comme le Chat) avec le modèle choisi : toutes les grammaires de question sont essayées et la meilleure dérivation est retenue.</span></div>
+      <div class="tab-content" id="tab-bench"></div>
       <div class="tab-content" id="tab-diagnostics"></div>
     </section>
   </div>
-
-  <script type="module" src="{{ url_for('static', path='js/app.js') }}"></script>
-</body>
-</html>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', path='js/decision.js') }}"></script>{% endblock %}

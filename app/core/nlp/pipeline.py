@@ -49,7 +49,7 @@ def blank_spacy(lang: str):
 
 # -- priorité des types pour la résolution d'ambiguïtés (règles explicites, pas des probabilités) --------------------
 TYPE_PRIORITY = {"MONEY": 90, "PERCENT": 85, "QUANTITY": 80, "DURATION": 75, "DATE_RANGE": 72, "DATE": 70, "TIME": 65,
-                 "OPERATOR": 60, "AGGREGATION": 60, "CONCEPT": 58, "TABLE": 56, "ATTRIBUTE": 55, "DECIMAL": 50,
+                 "OPERATOR": 60, "AGGREGATION": 60, "CONCEPT": 58, "RELATIONSHIP": 57, "TABLE": 56, "ATTRIBUTE": 55, "DECIMAL": 50,
                  "INTEGER": 45, "BOOLEAN": 40, "TEXT": 35, "ENTITY": 30}
 _STATUS_ORDER = {"certain": 0, "manual": 0, "hypothesis": 1}
 
@@ -191,6 +191,15 @@ class NLPPipeline:
                 taken.append((m.start(), m.end()))
                 a, b = norm.to_original(m.start(), m.end())
                 found.append(ProtectedSpan(start=a, end=b, kind=kind, text=d.original[a:b]))
+        # termes du lexique des opérateurs et agrégations (« contient », « dépasse », « moyenne ») : jamais corrigés
+        # vers le vocabulaire métier
+        from .extractors.operators import lexicon_spans
+        for s_, e_ in lexicon_spans(norm.text, self._lang(st)):
+            if any(not (e_ <= a or s_ >= b) for a, b in taken):
+                continue
+            taken.append((s_, e_))
+            a, b = norm.to_original(s_, e_)
+            found.append(ProtectedSpan(start=a, end=b, kind="lexicon", text=d.original[a:b]))
         d.protected = sorted(found, key=lambda p: p.start)
         return {"segments": [p.model_dump() for p in d.protected]}
 
@@ -205,7 +214,7 @@ class NLPPipeline:
         p = st.config.step("spelling_correction").params
         linker = self._linker(st)
         corrector = SpellCorrector(d.language, linker.vocabulary() if linker else {}, p.get("symspell", True),
-                                   tuple(p.get("apply", ("schema", "values"))))
+                                   tuple(p.get("apply", ("schema", "values", "symspell"))))
         proposals = corrector.propose(d.norm, d.prelim_tokens, d.protected, st.config.corrections)  # type: ignore[arg-type]
         d.corrections = [c for c, _ in proposals]
         edits = [(s, e, c.suggestion) for c, (s, e) in proposals if c.applied]
@@ -511,6 +520,7 @@ def build_symbolic_context(st: _State) -> dict[str, Any]:
         "tables": sorted({c.normalized_value["table"] for c in preferred if c.type == "TABLE"}),
         "attributes": sorted({c.normalized_value["qualified"] for c in preferred if c.type == "ATTRIBUTE"}),
         "concepts": sorted({c.normalized_value["concept"] for c in preferred if c.type == "CONCEPT"}),
+        "relationships": sorted({c.normalized_value["relationship"] for c in preferred if c.type == "RELATIONSHIP"}),
         "operators": [c.normalized_value["name"] for c in preferred if c.type == "OPERATOR"],
         "aggregations": [c.normalized_value["name"] for c in preferred if c.type == "AGGREGATION"],
         "values": [{"id": c.id, "type": c.type, "value": c.normalized_value} for c in preferred

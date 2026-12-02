@@ -27,7 +27,8 @@ SIGNATURES: dict[str, tuple[tuple[str, ...], str]] = {
     "AND": (("BOOLEAN", "BOOLEAN"), "BOOLEAN"),
     "OR": (("BOOLEAN", "BOOLEAN"), "BOOLEAN"),
     "NOT": (("BOOLEAN",), "BOOLEAN"),
-    "BETWEEN": (("COLUMN", "VALUE", "VALUE"), "BOOLEAN"),
+    "BETWEEN": (("COLUMN", "VALUE", "VALUE"), "BOOLEAN"),  # bornes incluses (SQL BETWEEN)
+    "BETWEENDATES": (("COLUMN", "DATE", "DATE"), "BOOLEAN"),  # début inclus, fin exclue
     "IN": (("COLUMN", "VALUE+"), "BOOLEAN"),
     **{name: (("COLUMN", "VALUE") if arity == 2 else ("COLUMN",), "BOOLEAN")
        for name, (arity, _, _) in COMPARATORS.items()},
@@ -87,6 +88,15 @@ class Between:
 
 
 @dataclass(frozen=True)
+class BetweenDates:
+    """Intervalle temporel semi-ouvert : `start <= col < end` (début inclus, fin exclue)."""
+
+    col: Col
+    start: Val
+    end: Val
+
+
+@dataclass(frozen=True)
 class InList:
     col: Col
     values: tuple[Val, ...]
@@ -109,7 +119,7 @@ class Not:
     operand: "Pred"
 
 
-Pred = Union[Compare, Between, InList, And, Or, Not]
+Pred = Union[Compare, Between, BetweenDates, InList, And, Or, Not]
 
 
 @dataclass(frozen=True)
@@ -277,6 +287,9 @@ def _pred(node: dict[str, Any]) -> Pred:
     if t == "Between":
         col, lo, hi = _kids(node, 3)
         return Between(_col(col), _val(lo), _val(hi))
+    if t == "BetweenDates":
+        col, lo, hi = _kids(node, 3)
+        return BetweenDates(_col(col), _val(lo), _val(hi))
     if t == "InList":
         kids = _kids(node)
         if len(kids) < 2:
@@ -381,6 +394,12 @@ def check_semantics(rel: Rel, schema: Schema) -> list[Issue]:
             check_val(p.col, p.high)
             if p.low.value is not None and p.high.value is not None and p.low.value > p.high.value:
                 issue("BETWEEN_ORDER", f"bornes BETWEEN inversées : {p.low.value!r} > {p.high.value!r}")
+        elif isinstance(p, BetweenDates):
+            check_col(p.col, sc)
+            if p.col.type not in ("DATE", "DATETIME"):
+                issue("OPERATOR_TYPE", f"BetweenDates inapplicable au type {p.col.type} ({p.col.qualified})")
+            if p.start.value is not None and p.end.value is not None and str(p.start.value) >= str(p.end.value):
+                issue("BETWEEN_ORDER", f"intervalle vide : {p.start.value!r} >= {p.end.value!r} (fin exclue)")
         elif isinstance(p, InList):
             check_col(p.col, sc)
             for v in p.values:

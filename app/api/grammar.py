@@ -33,7 +33,11 @@ def compile_endpoint(req: GrammarRequest) -> dict:
 @router.post("/grammar/graph")
 def graph_endpoint(req: GrammarRequest) -> dict:
     c = compiled_grammar(req.grammar, req.start, require_ok=False)
-    graph = build_graph(c) if c.ok else {}
+    # le graphe reste affichable quand la grammaire a des erreurs (règles indéfinies, non productives...)
+    try:
+        graph = build_graph(c) if c.grammar is not None else {"nodes": [], "edges": []}
+    except Exception:  # noqa: BLE001 - grammaire trop incohérente pour être dessinée
+        graph = {"nodes": [], "edges": []}
     return {"ok": c.ok, "start": c.start, "grammar_id": c.grammar_id, "diagnostics": diagnostics(c), **graph}
 
 

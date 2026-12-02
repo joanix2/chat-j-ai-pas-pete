@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block title %}Chat · Neuro-Symbolic Playground{% endblock %}
+{% block schemasel %}{% endblock %}
+{% block content %}
+<div class="page">
+  <aside class="col" id="chat-side">
+    <div class="side-head">
+      <button id="new-conv" class="primary">+ Nouvelle conversation</button>
+      <label class="stack">Schéma métier <select id="schema-select"></select></label>
+      <label class="stack">Modèle de décision <select id="model-select"></select></label>
+      <label class="stack" id="neural-wrap" hidden>Modèle entraîné <select id="neural-select"></select></label>
+      <label class="stack" title="Signal d'embedding de la recherche sémantique (étape Sémantique)">Encodeur sémantique <select id="encoder-select"></select></label>
+    </div>
+    <ul id="conv-list" aria-label="Historique des conversations"></ul>
+  </aside>
+  <main class="col" id="chat-main">
+    <div id="messages" aria-live="polite"></div>
+    <div id="composer">
+      <form id="ask-form" autocomplete="off">
+        <textarea id="ask-input" rows="1" placeholder="Posez une question sur les données… (Entrée pour envoyer, Maj+Entrée pour un saut de ligne)">{{ question }}</textarea>
+        <button type="submit" class="primary" id="ask-btn">Envoyer</button>
+      </form>
+    </div>
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', path='js/chat.js') }}"></script>{% endblock %}

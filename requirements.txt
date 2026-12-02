@@ -1,6 +1,27 @@
+# Application (obligatoire)
 fastapi>=0.110
 uvicorn>=0.29
 pydantic>=2.6
 jinja2>=3.1
+sqlalchemy>=2.0
+alembic>=1.13
+sqlglot>=25
+lark>=1.1
+faker>=24
+numpy>=1.26
+
+# NLP local
+spacy>=3.7
+# modèle français : python -m spacy download fr_core_news_sm
+text2num>=2.5
+dateparser>=1.2
+symspellpy>=6.7
+rapidfuzz>=3.6
+pint>=0.23
+regex>=2023.12
+
+# Tests
 pytest>=8.0
 httpx>=0.27
+
+# Modèles de décision appris et benchmark A–H : voir requirements-ml.txt (facultatif)

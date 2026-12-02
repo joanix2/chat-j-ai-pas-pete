@@ -24,8 +24,43 @@ def _out(schema: Schema) -> dict[str, Any]:
 
 
 @router.get("")
-def get_schema() -> dict[str, Any]:
-    return _out(workspace().schema)
+def get_schema(name: str | None = None) -> dict[str, Any]:
+    try:
+        return {**_out(workspace().get_schema(name)), "active": workspace().active}
+    except KeyError as e:
+        raise http_error(404, str(e)) from None
+
+
+@router.get("/list")
+def list_schemas() -> dict[str, Any]:
+    ws = workspace()
+    out = []
+    for n in ws.schema_names():
+        s = ws.get_schema(n)
+        out.append({"name": n, "entities": len(s.entities), "relationships": len(s.relationships),
+                    "description": s.description, "database": ws.db_path_for(n).exists()})
+    return {"active": ws.active, "schemas": out}
+
+
+@router.post("/activate/{name}")
+def activate(name: str) -> dict[str, Any]:
+    try:
+        workspace().activate(name)
+    except KeyError as e:
+        raise http_error(404, str(e)) from None
+    return {"active": name}
+
+
+@router.delete("/{name}")
+def delete_schema(name: str) -> dict[str, Any]:
+    ws = workspace()
+    if not ws.has_schema(name):
+        raise http_error(404, f"schéma inconnu : {name}")
+    try:
+        ws.delete_schema(name)
+    except ValueError as e:
+        raise http_error(409, str(e)) from None
+    return {"deleted": name, "active": ws.active}
 
 
 @router.post("/validate")
@@ -34,13 +69,22 @@ def validate(raw: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.put("")
-def save(raw: dict[str, Any]) -> dict[str, Any]:
+def save(raw: dict[str, Any], previous_name: str | None = None, create: bool = False) -> dict[str, Any]:
+    """Enregistre le schéma actif (renommage possible) ou, avec `create=true`, un nouveau schéma activé."""
     schema = _parse(raw)
     out = _out(schema)
     if schema.has_errors():
         raise http_error(422, "Le schéma contient des erreurs", diagnostics=out["diagnostics"])
-    workspace().set_schema(schema)
-    return out
+    ws = workspace()
+    if create:
+        if ws.has_schema(schema.name):
+            raise http_error(409, f"un schéma nommé {schema.name} existe déjà")
+        ws.save_schema(schema)
+        ws.activate(schema.name)
+    else:
+        ws.save_schema(schema, previous_name=previous_name or ws.active)
+        ws.activate(schema.name)
+    return {**out, "active": ws.active}
 
 
 @router.post("/reset")
@@ -68,8 +112,7 @@ def migration_apply(raw: dict[str, Any] | None = None, allow_destructive: bool =
                          plan=plan.to_dict())
     try:
         with ws.lock:
-            ws.db.dispose()
-            ws._db = None  # noqa: SLF001 - la base est rouverte après migration
+            ws.close_db()  # la base est rouverte après migration
             plan, executed = apply_migration(ws.db_path, target)
     except DatabaseError as e:
         raise http_error(422, str(e)) from None

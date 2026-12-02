@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fr" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Neuro-Symbolic Playground{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='css/style.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/app.css') }}">
+  <script src="{{ url_for('static', path='js/vendor/d3.min.js') }}"></script>
+  <script>
+    document.documentElement.dataset.theme = localStorage.getItem("gp-theme") ||
+      (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark");
+  </script>
+</head>
+<body class="page-{{ tab }}" data-question="{{ question }}">
+  <header id="topbar">
+    <div class="brand">Neuro-Symbolic Playground <small>v{{ version }}</small></div>
+    <nav class="nav" aria-label="Onglets">
+      {% for key, label in tabs %}<a class="nav-tab{% if key == tab %} active{% endif %}" href="/{{ key }}" data-tab="{{ key }}">{{ label }}</a>{% endfor %}
+    </nav>
+    <div class="spacer"></div>
+    {% block topbar %}{% endblock %}
+    {% block schemasel %}<label class="topsel" title="Schéma métier actif (partagé par les quatre onglets)">Schéma
+      <select id="schema-select"></select></label>{% endblock %}
+    <button id="theme-toggle" title="Basculer thème clair / sombre">Thème</button>
+  </header>
+  {% block content %}{% endblock %}
+  {% block scripts %}{% endblock %}
+</body>
+</html>

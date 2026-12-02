@@ -25,6 +25,10 @@ COMPARATORS: dict[str, tuple[int, str, frozenset[str] | None]] = {
     "LT": (2, "<", COMPARABLE),
     "LTE": (2, "<=", COMPARABLE),
     "LIKE": (2, "LIKE", frozenset({"TEXT"})),
+    # motifs construits par le compilateur à partir de la valeur (jokers % ajoutés, valeur sans jokers)
+    "CONTAINS": (2, "LIKE", frozenset({"TEXT"})),
+    "STARTS_WITH": (2, "LIKE", frozenset({"TEXT"})),
+    "ENDS_WITH": (2, "LIKE", frozenset({"TEXT"})),
     "IS_NULL": (1, "IS NULL", None),
     "IS_NOT_NULL": (1, "IS NOT NULL", None),
 }

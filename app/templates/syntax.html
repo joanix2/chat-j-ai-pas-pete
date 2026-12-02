@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+{% block title %}Syntaxe · Neuro-Symbolic Playground{% endblock %}
+{% block content %}
+<div class="page">
+  <aside class="col scroll pad" id="syn-left">
+    <div class="section-title">Question</div>
+    <form id="syn-form" autocomplete="off">
+      <textarea id="syn-input" class="q" spellcheck="false">{{ question }}</textarea>
+      <div class="row" style="margin-top:6px">
+        <button type="submit" class="primary" id="syn-run">Analyser</button>
+        <select id="syn-examples" title="Questions d'exemple"><option value="">Exemples…</option></select>
+      </div>
+      <div class="form-grid" style="margin-top:8px">
+        <label>Langue <select id="syn-lang"><option value="auto">auto</option><option value="fr">fr</option><option value="en">en</option></select></label>
+        <label title="Date de référence des expressions relatives (« le mois dernier »)">Date de référence <input type="date" id="syn-date"></label>
+        <label class="check wide"><input type="checkbox" id="syn-dbvalues" checked> lier les valeurs de la base</label>
+      </div>
+    </form>
+    <div class="section-title">Étapes <span class="muted" style="text-transform:none;letter-spacing:0">(cocher = activée ; cliquer = inspecter)</span></div>
+    <ul class="step-list" id="syn-steps"></ul>
+    <div class="section-title">Liens</div>
+    <div id="syn-links"></div>
+  </aside>
+  <main class="col" id="syn-main">
+    <div class="subtabs">
+      <button class="subtab active" data-pane="overview">Vue d'ensemble</button>
+      <button class="subtab" data-pane="tokens">Jetons</button>
+      <button class="subtab" data-pane="deps">Dépendances</button>
+      <button class="subtab" data-pane="values">Valeurs typées</button>
+      <button class="subtab" data-pane="step">Étape</button>
+      <button class="subtab" data-pane="json">JSON</button>
+    </div>
+    <section class="pane active scroll pad" id="pane-overview"><p class="muted">Saisir une question et lancer l'analyse.</p></section>
+    <section class="pane scroll pad" id="pane-tokens"></section>
+    <section class="pane scroll pad" id="pane-deps">
+      <div class="row"><span class="muted">Arcs : tête → dépendant (spaCy). Survoler un mot pour mettre en évidence ses arcs.</span></div>
+      <div style="overflow:auto"><svg id="dep-svg"></svg></div>
+      <div id="dep-detail" class="muted" style="margin-top:6px"></div>
+    </section>
+    <section class="pane scroll pad" id="pane-values"></section>
+    <section class="pane scroll pad" id="pane-step"><p class="muted">Cliquer sur une étape à gauche.</p></section>
+    <section class="pane scroll pad" id="pane-json"></section>
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', path='js/syntax.js') }}"></script>{% endblock %}

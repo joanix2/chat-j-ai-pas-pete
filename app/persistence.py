@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-KINDS = ("grammar", "schema", "analysis", "run", "setting")
+KINDS = ("grammar", "schema", "analysis", "run", "setting", "conversation")
 
 
 class StoreError(ValueError):
@@ -53,14 +53,17 @@ class Store:
             raise StoreError(f"type de document inconnu : {kind}")
         text = json.dumps(payload, ensure_ascii=False, default=str)
         now = self._now()
+        # la relecture se fait après la sortie du bloc `with`, c'est-à-dire après le COMMIT : une relecture dans le
+        # bloc passerait par une autre connexion et verrait l'ancienne version du document
         with self._lock, self._conn() as c:
+            updated = False
             if doc_id is not None:
                 cur = c.execute("UPDATE documents SET name=?, payload=?, updated_at=? WHERE id=? AND kind=?",
                                 (name, text, now, doc_id, kind))
-                if cur.rowcount:
-                    return self.get(doc_id)  # type: ignore[return-value]
-            doc_id = doc_id or uuid.uuid4().hex[:12]
-            c.execute("INSERT INTO documents VALUES (?,?,?,?,?,?)", (doc_id, kind, name, text, now, now))
+                updated = cur.rowcount > 0
+            if not updated:
+                doc_id = doc_id or uuid.uuid4().hex[:12]
+                c.execute("INSERT INTO documents VALUES (?,?,?,?,?,?)", (doc_id, kind, name, text, now, now))
         return self.get(doc_id)  # type: ignore[return-value]
 
     def get(self, doc_id: str) -> dict[str, Any] | None:

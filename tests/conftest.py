@@ -39,3 +39,13 @@ def recursive():
 @pytest.fixture(params=["sql", "arithmetic", "logic"])
 def example(request):
     return compile_grammar((EXAMPLES / f"{request.param}.bnf").read_text(encoding="utf-8"))
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _isolated_workspace(tmp_path_factory):
+    """Les tests n'écrivent jamais dans `data/` : espace de travail temporaire (schéma ecommerce, base Faker)."""
+    from app.services import Workspace, set_workspace
+
+    set_workspace(Workspace(tmp_path_factory.mktemp("data")))
+    yield
+    set_workspace(None)

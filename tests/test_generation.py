@@ -6,7 +6,7 @@ from app.core.compiler import compile_grammar
 from app.core.decision import DecisionModel, RandomDecisionModel, WeightedDecisionModel
 from app.core.generator import GenerationConfig, generate, replay, run_derivation
 from app.core.nodes import tree_stats, tree_yield
-from app.core.transition import InvalidActionError, LimitsError, TransitionEngine
+from app.core.transition import Action, InvalidActionError, LimitsError, TransitionEngine
 from app.core.validation import check_derivation_tree
 
 
@@ -154,7 +154,8 @@ def test_custom_decision_model_plugs_in(sql):
 def test_model_cannot_cheat(sql):
     class Cheater(DecisionModel):
         def select(self, state, available_actions):
-            return type(available_actions[0])(state.focus.id, "Table#0", "Table", 0, "")
+            node = TransitionEngine().focus(state)
+            return Action("Table#0", "production", node.id, "Customers", production_id="Table#0", rule="Table", index=0)
 
     with pytest.raises(InvalidActionError):
         run_derivation(TransitionEngine(), sql, Cheater())

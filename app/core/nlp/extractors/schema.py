@@ -14,6 +14,11 @@ def _from_links(document: Document, context: ExtractionContext, kind: str, type_
             continue
         if kind == "table":
             value = {"table": l.target}
+        elif kind == "relationship":
+            md = l.metadata
+            value = {"relationship": l.target, "source": md.get("source_table"), "target": md.get("target_table"),
+                     "source_attribute": md.get("source_attribute"), "target_attribute": md.get("target_attribute"),
+                     "role": md.get("role")}
         elif kind == "attribute":
             table, column = l.target.split(".")
             md = l.metadata
@@ -51,6 +56,17 @@ class SchemaAttributeExtractor(BaseExtractor):
 
     def extract(self, document: Document, context: ExtractionContext) -> list[SymbolCandidate]:
         return _from_links(document, context, "attribute", "ATTRIBUTE", self.name)
+
+
+class SchemaRelationshipExtractor(BaseExtractor):
+    name = "SchemaRelationshipExtractor"
+    produces = ("RELATIONSHIP",)
+    description = ("Rôles d'association du schéma (« acheteur », « commercial ») : distinguent deux clés étrangères "
+                   "vers la même entité.")
+    stage = "concept"
+
+    def extract(self, document: Document, context: ExtractionContext) -> list[SymbolCandidate]:
+        return _from_links(document, context, "relationship", "RELATIONSHIP", self.name)
 
 
 class SchemaConceptExtractor(BaseExtractor):

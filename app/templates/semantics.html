@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Sémantique · Neuro-Symbolic Playground{% endblock %}
+{% block content %}
+<div class="page">
+  <aside class="col scroll pad" id="sem-left">
+    <div class="section-title">Schéma métier</div>
+    <div class="row">
+      <button id="sch-save" class="primary" title="Valider et enregistrer le schéma (actif)">Enregistrer</button>
+      <button id="sch-validate">Valider</button>
+      <button id="sch-new" title="Créer un nouveau schéma">Nouveau</button>
+      <button id="sch-delete" title="Supprimer le schéma actif et sa base">Supprimer</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button id="sch-export">Exporter JSON</button>
+      <label class="check" style="cursor:pointer"><input type="file" id="sch-import" accept=".json" hidden><span class="pill">Importer JSON…</span></label>
+      <span id="sch-dirty" class="muted"></span>
+    </div>
+    <div class="form-grid" style="margin-top:8px">
+      <label>Nom <input type="text" id="sch-name"></label>
+      <label>Version <input type="number" id="sch-version" min="1"></label>
+      <label class="wide">Description <input type="text" id="sch-desc"></label>
+    </div>
+    <div id="sch-diags" class="diag-list"></div>
+    <div class="row" style="margin-top:8px">
+      <button id="ent-add">+ Entité</button>
+      <button id="rel-add">+ Association</button>
+    </div>
+    <div id="editor-box" style="margin-top:10px"><p class="muted">Cliquer sur une entité ou une association du diagramme pour l'éditer.</p></div>
+  </aside>
+  <main class="col" id="sem-main">
+    <div class="subtabs">
+      <button class="subtab active" data-pane="uml">Diagramme UML</button>
+      <button class="subtab" data-pane="data">Données</button>
+      <button class="subtab" data-pane="migrations">Migrations</button>
+      <button class="subtab" data-pane="search">Recherche sémantique</button>
+    </div>
+    <section class="pane active" id="pane-uml" style="position:relative">
+      <div class="toolbar"><button id="uml-fit">Ajuster</button><button id="uml-layout" title="Disposition automatique (force)">Disposer</button>
+        <span class="info">Glisser une entité pour la déplacer (position enregistrée avec le schéma). PK en orange, FK en bleu.</span></div>
+      <svg id="uml-svg"></svg>
+    </section>
+    <section class="pane" id="pane-data">
+      <div class="toolbar">
+        <select id="data-table"></select>
+        <input type="search" id="data-search" placeholder="filtrer…">
+        <button id="data-insert">+ Ligne</button>
+        <span class="sep"></span>
+        <label class="info">Faker <input type="number" id="seed-count" min="1" max="10000" value="20" style="width:64px"> lignes/table</label>
+        <label class="check"><input type="checkbox" id="seed-clear"> vider avant</label>
+        <button id="data-seed">Générer</button>
+        <button id="data-reset" title="Recréer la base depuis le schéma">Réinitialiser la base</button>
+        <span class="sep"></span>
+        <button id="data-export-json">Export JSON</button><button id="data-export-csv">Export CSV</button><button id="data-export-sqlite">Export SQLite</button>
+        <label class="check" style="cursor:pointer"><input type="file" id="data-import" accept=".json" hidden><span class="pill">Import JSON…</span></label>
+      </div>
+      <div class="scroll pad" style="flex:1">
+        <div id="data-grid"></div>
+        <div class="section-title">Requête SQL en lecture seule</div>
+        <textarea id="sql-input" class="q" spellcheck="false" style="font-family:var(--mono)">SELECT * FROM sqlite_master WHERE type = 'table'</textarea>
+        <div class="row"><button id="sql-run">Exécuter</button><span class="muted">SELECT uniquement : connexion SQLite en lecture seule, autorisateur et délai maximal.</span></div>
+        <div id="sql-result"></div>
+      </div>
+    </section>
+    <section class="pane scroll pad" id="pane-migrations">
+      <p class="muted">Schéma → métadonnées SQLAlchemy → différence Alembic avec la base SQLite du schéma actif.</p>
+      <div class="row"><button id="mig-plan" class="primary">Calculer la migration</button><button id="mig-apply">Appliquer</button><button id="mig-reverse" title="Schéma reconstruit depuis la base (réflexion)">Schéma inverse</button></div>
+      <div id="mig-out" style="margin-top:8px"></div>
+    </section>
+    <section class="pane scroll pad" id="pane-search">
+      <form id="search-form" autocomplete="off">
+        <textarea id="search-input" class="q" spellcheck="false">{{ question }}</textarea>
+        <div class="row" style="margin-top:6px">
+          <button class="primary" type="submit">Rechercher</button>
+          <label class="info">Mode <select id="search-mode"><option value="question">question (fragments)</option><option value="phrase">phrase entière</option></select></label>
+          <label class="info">Encodeur <select id="search-encoder"></select></label>
+          <label class="info">Score min. <input type="number" id="search-min" min="0" max="1" step="0.05" value="0.45" style="width:60px"></label>
+        </div>
+        <div class="card" style="margin-top:8px"><div class="row" id="search-weights"></div>
+          <p class="muted" style="margin:4px 0 0;font-size:12px">Score = moyenne pondérée des composantes <b>disponibles</b> (une composante sans valeur, par exemple l'embedding sans encodeur, est exclue du calcul et affichée « – »).</p></div>
+      </form>
+      <div id="search-out"></div>
+    </section>
+  </main>
+</div>
+{% endblock %}
+{% block scripts %}<script type="module" src="{{ url_for('static', path='js/semantics.js') }}"></script>{% endblock %}

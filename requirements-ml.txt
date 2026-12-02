@@ -1,0 +1,12 @@
+# Facultatif : politiques apprises (MLP, GRU, LSTM, Transformer), CfC/LTC, LightGBM.
+# Sans ces paquets, l'application fonctionne avec les modèles Random, Weighted, Heuristic et Manual ;
+# les architectures indisponibles sont signalées (jamais simulées).
+-r requirements.txt
+torch>=2.2          # CPU suffit : pip install torch --index-url https://download.pytorch.org/whl/cpu
+ncps>=1.0           # CfC / LTC (Liquid neural networks)
+lightgbm>=4.0       # expérience B
+scikit-learn>=1.4
+
+# Encodeurs de texte (non installés par défaut) :
+# transformers>=4.40           # encodeur Liquid AI LFM2.5 (modèle local ou téléchargement explicite)
+# sentence-transformers>=2.6   # encodeur Sentence Transformers

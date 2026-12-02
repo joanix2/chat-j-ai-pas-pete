@@ -80,8 +80,8 @@ class Correction(BaseModel):
 
 class SchemaLink(BaseModel):
     id: str
-    kind: Literal["table", "attribute", "concept", "value"]
-    target: str  # `Table`, `Table.column` ou nom de concept
+    kind: Literal["table", "attribute", "concept", "value", "relationship"]
+    target: str  # `Table`, `Table.column`, nom de concept ou libellé de l'association
     start: int
     end: int
     raw_text: str

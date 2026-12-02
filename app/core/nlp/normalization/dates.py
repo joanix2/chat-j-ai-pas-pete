@@ -107,7 +107,11 @@ def period_range(kind: str, anchor: date, offset: int = 0) -> tuple[date, date]:
 
 
 def _range(start: date, end: date, gran: str, **extra: Any) -> dict[str, Any]:
-    return {"start": _iso(start), "end": _iso(end), "granularity": gran, "open_end": False, "open_start": False, **extra}
+    """Période calendaire. `start` et `end` sont deux jours inclus ; `end_exclusive` (= `end` + 1 jour) est la borne
+    utilisée par `BetweenDates` : l'intervalle compilé est semi-ouvert, `start <= x < end_exclusive`, ce qui reste
+    exact pour les colonnes DATETIME (toute heure du dernier jour est incluse)."""
+    return {"start": _iso(start), "end": _iso(end), "end_exclusive": _iso(end + timedelta(days=1)), "granularity": gran,
+            "open_end": False, "open_start": False, **extra}
 
 
 def _date_value(dt: datetime, gran: str = "day", with_time: bool = False) -> dict[str, Any]:
@@ -341,6 +345,9 @@ _SINCE = {"fr": r"(?:depuis(?:\s+le)?|à partir d(?:u|e|')\s?(?:le\s+)?|dès(?:\
 _BEFORE = {"fr": r"(?:avant(?:\s+le)?|jusqu'(?:au|à|en)\s?(?:le\s+)?)\s+$", "en": r"(?:before|until|up to)\s+$"}
 _AFTER = {"fr": r"(?:après(?:\s+le)?)\s+$", "en": r"(?:after)\s+$"}
 _INTERVAL_START = {"fr": r"(?:du|entre(?:\s+le)?)\s+$", "en": r"(?:from|between)\s+$"}
+# « du 1 au 30 novembre 2026 » : jour de début nu, mois et année portés par la borne de fin
+_DAY_INTERVAL = {"fr": r"(?:du|entre\s+le)\s+(\d{1,2})(?:er)?\s+(?:au|et\s+le)\s+$",
+                 "en": r"(?:from|between)\s+(\d{1,2})(?:st|nd|rd|th)?\s+(?:to|and)\s+$"}
 _INTERVAL_MID = {"fr": r"^\s+(?:au|à|et)\s+(?:le\s+)?$", "en": r"^\s+(?:to|and|until)\s+(?:the\s+)?$"}
 
 
@@ -357,6 +364,20 @@ def _compose(text: str, lang: str, items: list[TemporalMatch], ref_date: date) -
     i = 0
     while i < len(items):
         t = items[i]
+        day = regex.search(_DAY_INTERVAL.get(lang, _DAY_INTERVAL["fr"]), text[:t.start], _FLAGS) \
+            if t.kind == "date" else None
+        if day:
+            b = date.fromisoformat(t.value["date"])
+            try:
+                a = b.replace(day=int(day.group(1)))
+            except ValueError:
+                a = None
+            if a is not None and a <= b:
+                out.append(TemporalMatch(day.start(), t.end, text[day.start():t.end], "range",
+                                         _range(a, b, "interval"), "calendar", "day_interval",
+                                         {"from": day.group(1), "to": t.text}))
+                i += 1
+                continue
         if t.kind in ("date", "range") and i + 1 < len(items) and items[i + 1].kind in ("date", "range"):
             u = items[i + 1]
             pre = regex.search(_INTERVAL_START[lang], text[:t.start], _FLAGS)

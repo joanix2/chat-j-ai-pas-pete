@@ -8,12 +8,13 @@ def register_defaults(registry: ExtractorRegistry) -> None:
     from .numeric import (DecimalExtractor, DurationExtractor, IntegerExtractor, MoneyExtractor,
                           PercentageExtractor, QuantityExtractor)
     from .operators import AggregationExtractor, OperatorExtractor
-    from .schema import SchemaAttributeExtractor, SchemaConceptExtractor, SchemaEntityExtractor
+    from .schema import (SchemaAttributeExtractor, SchemaConceptExtractor, SchemaEntityExtractor,
+                         SchemaRelationshipExtractor)
     from .temporal import DateExtractor, DateRangeExtractor
     from .textual import BooleanExtractor, NamedEntityExtractor, TextExtractor
 
     for cls in (IntegerExtractor, DecimalExtractor, PercentageExtractor, MoneyExtractor, QuantityExtractor,
                 DurationExtractor, DateExtractor, DateRangeExtractor, BooleanExtractor, TextExtractor,
                 NamedEntityExtractor, OperatorExtractor, AggregationExtractor, SchemaEntityExtractor,
-                SchemaAttributeExtractor, SchemaConceptExtractor):
+                SchemaAttributeExtractor, SchemaRelationshipExtractor, SchemaConceptExtractor):
         registry.register(cls())

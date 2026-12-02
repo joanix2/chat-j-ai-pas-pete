@@ -1,7 +1,13 @@
 import pytest
 
 from app.core.compiler import compile_grammar
-from app.core.transition import InvalidActionError, LimitsError, TransitionEngine
+from app.core.transition import Action, InvalidActionError, LimitsError, TransitionEngine
+
+
+def prod_action(node_id, pid):
+    """Action de production construite hors du moteur (pour vérifier qu'elle est refusée)."""
+    rule, _, index = pid.rpartition("#")
+    return Action(pid, "production", node_id, pid, production_id=pid, rule=rule, index=int(index))
 
 
 def act(engine, state, pid):
@@ -79,7 +85,7 @@ def test_no_action_on_terminal_state(sql):
     for pid in ["Query#0", "Attribute#0", "Table#0", "Condition#1"]:
         s = e.transition(s, act(e, s, pid))
     with pytest.raises(InvalidActionError):
-        e.transition(s, e._action(s.nodes[0], sql.grammar.production("Query#0")))
+        e.transition(s, prod_action(s.nodes[0].id, "Query#0"))
 
 
 def test_depth_limit_masks_recursive_alternatives(recursive):
@@ -88,7 +94,7 @@ def test_depth_limit_masks_recursive_alternatives(recursive):
     s = e.initial_state(recursive)
     assert [a.production_id for a in e.available_actions(s)] == ["E#2"]
     with pytest.raises(InvalidActionError):
-        e.transition(s, e._action(s.nodes[0], recursive.grammar.production("E#0")))
+        e.transition(s, prod_action(s.nodes[0].id, "E#0"))
 
 
 def test_depth_two_allows_one_level_of_recursion(recursive):

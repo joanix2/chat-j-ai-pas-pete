@@ -30,6 +30,9 @@ class Term:
     data: tuple[tuple[str, Any], ...] = ()
 
 
+PK_ALIASES = ("identifiant", "numéro", "id")
+
+
 def _key(text: str) -> str:
     return " ".join(singular(w) for w in fold(text).replace("_", " ").split())
 
@@ -71,8 +74,18 @@ class SchemaLinker:
                 self._add(at.display_name, "attribute", q, "display_name", e.name, **data)
                 for a in at.aliases:
                     self._add(a, "attribute", q, "alias", e.name, **data)
+                if at.primary_key:  # vocabulaire générique des identifiants techniques
+                    for a in PK_ALIASES:
+                        self._add(a, "attribute", q, "alias", e.name, **data)
                 for ex in at.examples:
                     self._add_value(q, ex)
+        for r in self.schema.relationships:
+            data = {"source_table": r.source, "source_attribute": r.source_attribute, "target_table": r.target,
+                    "target_attribute": r.target_attribute, "role": r.role}
+            if r.role:
+                self._add(r.role, "relationship", r.label, "role", r.target, **data)
+            for a in r.aliases:
+                self._add(a, "relationship", r.label, "alias", r.target, **data)
         for c in self.schema.concepts:
             self._add(c.name, "concept", c.name, "name")
             self._add(c.display_name, "concept", c.name, "display_name")

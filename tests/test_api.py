@@ -14,13 +14,20 @@ def body(**extra):
     return {"grammar": SQL_SPEC, **extra}
 
 
-def test_index_and_static():
-    r = client.get("/")
-    assert r.status_code == 200 and "Grammar Playground" in r.text
+def test_pages_and_static():
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code in (302, 307) and r.headers["location"] == "/chat"
+    for page, title in (("syntax", "Syntaxe"), ("semantics", "Sémantique"), ("decision", "Décision"), ("chat", "Chat")):
+        r = client.get(f"/{page}?q=test")
+        assert r.status_code == 200 and title in r.text, page
+        # exactement quatre onglets
+        assert r.text.count('class="nav-tab') == 4, page
     assert client.get("/static/js/vendor/d3.min.js").status_code == 200
-    for js in ("app.js", "api.js", "grammar_graph.js", "ast_tree.js"):
-        assert client.get(f"/static/js/{js}").status_code == 200
-    assert client.get("/static/css/style.css").status_code == 200
+    for js in ("common.js", "syntax.js", "semantics.js", "decision.js", "decision_bench.js", "chat.js", "grammar_graph.js",
+               "ast_tree.js"):
+        assert client.get(f"/static/js/{js}").status_code == 200, js
+    for css in ("style.css", "app.css"):
+        assert client.get(f"/static/css/{css}").status_code == 200
 
 
 def test_validate_ok_and_errors():
@@ -54,7 +61,7 @@ def test_graph_available_even_with_errors():
 
 def test_examples_endpoint():
     r = client.get("/api/examples").json()
-    assert {e["id"] for e in r} == {"sql", "arithmetic", "logic"}
+    assert {"sql", "arithmetic", "logic", "relational_input", "arithmetic_input"} <= {e["id"] for e in r}
     for e in r:
         c = client.post("/api/grammar/compile", json={"grammar": e["grammar"]}).json()
         assert c["ok"], e["id"]
@@ -63,7 +70,7 @@ def test_examples_endpoint():
 
 def test_transition_flow():
     r = client.post("/api/transition/init", json=body()).json()
-    assert r["state"]["pending"][0]["symbol"] == "Query" and not r["state"]["terminal"]
+    assert r["state"]["pending"][0] == [0, "Query"] and not r["state"]["terminal"]
     assert [a["production_id"] for a in r["actions"]] == ["Query#0"]
 
     traj = []
@@ -124,15 +131,16 @@ def test_export_jsonl():
     assert len(lines) == 3
     ex = lines[0]
     assert ex["grammar"] == SQL_SPEC and ex["grammar_id"] and ex["seed"] == 5
-    assert ex["tree"]["name"] == "Query" and ex["expression"] and ex["trajectory"]
-    step = ex["trajectory"][0]
-    assert {"available", "selected", "selected_index", "pending"} <= step.keys()
+    assert ex["tree"]["name"] == "Query" and ex["expression"] and ex["actions"]
+    step = ex["actions"][0]
+    assert {"available", "selected", "selected_index", "forbidden"} <= step.keys()
+    assert ex["validation"]["ground_truth"] is False
 
 
 def test_export_json_without_grammar_text():
     r = client.post("/api/export", json=body(count=2, seed=5, format="json", include_grammar=False))
     data = r.json()
-    assert data["count"] == 2 and data["grammar"] is None and data["grammar_id"]
+    assert data["count"] == 2 and data["examples"][0]["grammar"] is None and data["examples"][0]["grammar_id"]
     assert data["examples"][1]["seed"] == 6
 
 

@@ -1,9 +1,29 @@
-import { api, ApiError } from "./api.js";
+// Onglet Décision : grammaire, graphe statique / réseau dynamique des actions, modèles de décision interchangeables,
+// génération (libre, conditionnée, manuelle) pas à pas avec probabilités, AST, SQL, exécution, export, benchmark.
 import { GrammarGraph } from "./grammar_graph.js";
 import { AstTree } from "./ast_tree.js";
+import {
+  $, esc, http, request, ApiError, toast, initShell, shell, DataTable, codeBlock, tabLinks, setQuestionProvider,
+  statusBadge, fmtMs,
+} from "./common.js";
+import { initBench } from "./decision_bench.js";
 
-const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const api = {
+  compile: (g) => http.post("/api/grammar/compile", g),
+  graph: (g) => http.post("/api/grammar/graph", g),
+  init: (p) => http.post("/api/transition/init", p),
+  actions: (p) => http.post("/api/transition/actions", p),
+  step: (p) => http.post("/api/transition/step", p),
+  generate: (p) => http.post("/api/generate", p),
+  answer: (p) => http.post("/api/answer", p),
+  examples: () => http.get("/api/examples"),
+  async exportDataset(params, format) {
+    const res = await request("POST", "/api/export", { ...params, format });
+    const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") || "")?.[1] || `dataset.${format}`;
+    return { blob: await res.blob(), name };
+  },
+};
+setQuestionProvider(() => $("p-question").value);
 
 const S = {
   examples: [],
@@ -23,14 +43,6 @@ const S = {
 };
 
 // ---------------------------------------------------------------- utilitaires
-function toast(message) {
-  const el = document.createElement("div");
-  el.className = "toast";
-  el.textContent = message;
-  document.body.append(el);
-  setTimeout(() => el.remove(), 6000);
-}
-
 function reportError(e) {
   if (e instanceof ApiError) {
     S.extraDiagnostics = e.diagnostics.length ? [] : [{ severity: "error", code: "API", message: e.message }];
@@ -63,15 +75,26 @@ function setWeight(productionId, value) {
   $("p-weights").value = Object.keys(w).length ? JSON.stringify(w) : "";
 }
 
+function decisionParams() {
+  const question = $("p-question").value.trim() || null;
+  const model = $("p-model").value || "random";
+  return {
+    question, model, greedy: $("p-greedy").checked,
+    neural_id: model === "neural" ? $("p-neural").value || null : null,
+  };
+}
+
 function formParams() {
   const seed = $("p-seed").value;
   return {
     ...grammarRequest(),
+    ...decisionParams(),
     count: Number($("p-count").value) || 1,
     max_depth: Number($("p-depth").value),
     max_nodes: Number($("p-nodes").value) || 200,
     seed: seed === "" ? null : Number(seed),
     weights: parseWeights(),
+    execute: $("p-execute").checked,
   };
 }
 
@@ -277,7 +300,7 @@ function renderTree(fit) {
 }
 
 function stepOptions() {
-  if (S.mode === "manual") return { focusId: S.manual.resp.state.focus_node_id };
+  if (S.mode === "manual") return { focusId: S.manual.resp.state.focus };
   const g = currentGen();
   return S.step < stepCount(g) ? { step: S.step, focusId: g.trajectory[S.step].node_id } : {};
 }
@@ -333,13 +356,13 @@ function renderOverlay() {
   if (g) {
     const k = S.step, n = stepCount(g);
     const counts = {};
-    for (const s of g.trajectory.slice(0, k)) counts[s.selected.production_id] = (counts[s.selected.production_id] || 0) + 1;
+    for (const s of g.trajectory.slice(0, k)) if (s.selected.production_id) counts[s.selected.production_id] = (counts[s.selected.production_id] || 0) + 1;
     const next = k < n ? g.trajectory[k] : null;
-    graph.setOverlay({ focusRule: next?.rule, available: next?.available.map((a) => a.production_id) || [], chosen: next?.selected.production_id, counts });
+    graph.setOverlay({ focusRule: next?.kind === "production" ? next.rule : null, available: next?.available.filter((a) => a.production_id).map((a) => a.production_id) || [], chosen: next?.selected.production_id, counts });
   } else if (S.mode === "manual") {
     const r = S.manual.resp, counts = {};
-    for (const p of r.state.trajectory) counts[p] = (counts[p] || 0) + 1;
-    graph.setOverlay({ focusRule: r.state.pending[0]?.symbol, available: r.actions.map((a) => a.production_id), chosen: null, counts });
+    for (const p of r.state.trajectory) if (S.rules.has(p.slice(0, p.lastIndexOf("#")))) counts[p] = (counts[p] || 0) + 1;
+    graph.setOverlay({ focusRule: r.state.pending[0]?.[1], available: r.actions.filter((a) => a.production_id).map((a) => a.production_id), chosen: null, counts });
   } else graph.setOverlay(null);
 }
 
@@ -354,6 +377,32 @@ function renderBottom() {
   renderJson(v);
   if (S.mode === "manual") renderManualTrajectory();
   else renderTrajectory(g);
+  renderSql();
+}
+
+// ---------------------------------------------------------------- SQL et résultats
+const sqlTable = { el: null, table: null };
+function renderSql() {
+  const box = $("tab-sql");
+  const comp = S.mode === "manual" ? S.manual?.resp.compiled : currentGen()?.compiled;
+  if (!comp) {
+    box.innerHTML = `<span class="muted">${S.mode === "manual" ? "Terminer la dérivation pour compiler l'AST." : "Aucun AST compilé (la grammaire n'a peut-être pas de règles « -> Label »)."}</span>`;
+    return;
+  }
+  if (!comp.ok) { box.innerHTML = `<div class="card" style="border-color:var(--danger)">Compilation impossible : ${esc(comp.error)}</div>`; return; }
+  let html = "";
+  if (comp.target === "arithmetic") html += `<div class="card">Expression : <code>${esc(comp.expression)}</code> = <b>${esc(comp.value)}</b></div>`;
+  else {
+    html += codeBlock(comp.text, "sql", { label: "SQL (paramètres nommés)" });
+    if (comp.params && Object.keys(comp.params).length) html += codeBlock(JSON.stringify(comp.params, null, 2), "json", { label: "paramètres" });
+    if (comp.execution_error) html += `<div class="card" style="border-color:var(--danger)">${esc(comp.execution_error)}</div>`;
+    if (comp.result) html += `<div class="section-title">Résultat (base du schéma actif, lecture seule)</div><div id="sql-result-table"></div>`;
+    else if (!comp.execution_error) html += '<p class="muted">Non exécuté (cocher « exécuter le SQL »).</p>';
+  }
+  if (S.mode === "generated" && S.result?.model && !["heuristic", "neural"].includes(S.result.model))
+    html = `<div class="card" style="border-color:var(--warn)">Modèle non conditionné (${esc(S.result.model)}) : ce programme explore la grammaire, ce n'est pas une réponse à une question.</div>` + html;
+  box.innerHTML = html;
+  if (comp.result) new DataTable($("sql-result-table"), { name: "resultats", pageSize: 20 }).set(comp.result);
 }
 
 function renderJson(v = currentView()) {
@@ -368,14 +417,22 @@ function renderTrajectory(g) {
   const k = S.step, n = stepCount(g);
   const cur = k < n ? g.trajectory[k] : null;
   const head = cur
-    ? `<div style="margin-bottom:6px">Prochaine décision (étape ${k + 1}/${n}) : développer <b>${esc(cur.rule)}</b> (nœud ${cur.node_id}) — ${cur.available.length} action(s) disponible(s), choisie : <b class="sel" style="color:var(--focus)">${esc(cur.selected.production_id)}</b></div>`
+    ? `<div style="margin-bottom:6px">Prochaine décision (étape ${k + 1}/${n}) : décider <b>${esc(cur.rule)}</b> (nœud ${cur.node_id}) — ${cur.available.length} action(s) autorisée(s), ${cur.forbidden.length} interdite(s), choisie : <b class="sel" style="color:var(--focus)">${esc(cur.selected.label)}</b></div>`
     : `<div style="margin-bottom:6px">Dérivation complète : ${n} décision(s), profondeur ${g.depth}, ${g.node_count} nœuds, graine ${g.seed}.</div>`;
+  const prob = (p) => (p == null ? "" : `${(100 * p).toFixed(1)} %<span class="prob" style="width:${Math.round(40 * p)}px"></span>`);
   const rows = g.trajectory.map((s, i) => {
     const cls = ["clickable", i === k ? "current" : ""].join(" ");
-    const avail = s.available.map((a, j) => (j === s.selected_index ? `<span class="sel">${esc(a.production_id)}</span>` : esc(a.production_id))).join(" · ");
-    return `<tr class="${cls}" data-step="${i}" style="${i > k ? "opacity:.55" : ""}"><td>${s.step}</td><td>${esc(s.rule)}#${s.node_id}</td><td>${esc(s.selected.text)}</td><td>${avail}</td><td>${esc(s.pending.slice(0, 6).join(" "))}${s.pending.length > 6 ? " …" : ""}</td><td>${s.node_depth}/${s.depth}</td><td>${s.node_count}</td></tr>`;
+    const order = s.available.map((a, j) => j);
+    if (s.probabilities) order.sort((a, b) => s.probabilities[b] - s.probabilities[a]);
+    const avail = order.slice(0, 8).map((j) => {
+      const a = s.available[j], p = s.probabilities ? ` ${(100 * s.probabilities[j]).toFixed(0)}%` : "";
+      return j === s.selected_index ? `<span class="sel">${esc(a.label)}${p}</span>` : `<span title="${esc(a.id)}">${esc(a.label)}${p}</span>`;
+    }).join(" · ") + (s.available.length > 8 ? ` · … (${s.available.length})` : "");
+    const forb = s.forbidden.length ? `<span title="${esc(s.forbidden.slice(0, 12).map((f) => `${f.label} : ${f.reason}`).join("\n"))}">${s.forbidden.length}</span>` : "0";
+    const sp = s.probabilities ? s.probabilities[s.selected_index] : null;
+    return `<tr class="${cls}" data-step="${i}" style="${i > k ? "opacity:.55" : ""}"><td>${s.step}</td><td>${esc(s.rule)}#${s.node_id}</td><td><span class="tag">${s.kind === "candidate" ? "symbole" : "production"}</span>${esc(s.selected.label)}</td><td>${prob(sp)}</td><td>${avail}</td><td>${forb}</td><td>${s.node_depth}/${s.depth}</td><td>${s.node_count}</td></tr>`;
   }).join("");
-  box.innerHTML = head + `<table class="traj"><thead><tr><th>#</th><th>nœud</th><th>production choisie</th><th>actions disponibles</th><th>pile restante</th><th>prof.</th><th>nœuds</th></tr></thead><tbody>${rows}</tbody></table>`;
+  box.innerHTML = head + `<table class="traj"><thead><tr><th>#</th><th>nœud</th><th>action choisie</th><th>p(choix)</th><th>actions autorisées (probabilité du modèle)</th><th title="actions interdites par le moteur (survol : raisons)">interdites</th><th>prof.</th><th>nœuds</th></tr></thead><tbody>${rows}</tbody></table>`;
   box.querySelector("tr.current")?.scrollIntoView({ block: "nearest" });
 }
 
@@ -387,7 +444,7 @@ $("tab-trajectory").addEventListener("click", (e) => {
   if (e.target.closest("#manual-undo")) manualUndo();
   if (e.target.closest("#manual-random")) {
     const acts = S.manual.resp.actions;
-    if (acts.length) manualStep(acts[Math.floor(Math.random() * acts.length)].production_id);
+    if (acts.length) manualStep(acts[Math.floor(Math.random() * acts.length)].id);
   }
 });
 
@@ -465,7 +522,8 @@ async function exportDataset(format) {
 // ---------------------------------------------------------------- mode manuel
 function manualParams() {
   const p = formParams();
-  return { grammar: p.grammar, start: p.start, max_depth: p.max_depth, max_nodes: p.max_nodes };
+  // la question (si fournie) conditionne les fournisseurs @input.* et les explications du modèle heuristique
+  return { grammar: p.grammar, start: p.start, max_depth: p.max_depth, max_nodes: p.max_nodes, question: p.question, explain: !!p.question };
 }
 
 async function manualStart() {
@@ -501,12 +559,22 @@ function renderManualTrajectory() {
   const { resp } = S.manual;
   const st = resp.state;
   const focus = st.pending[0];
-  const buttons = resp.actions.map((a) => `<button class="action-btn" data-action="${esc(a.production_id)}" title="${esc(a.rule)} ::= ${esc(a.text)}">${esc(a.production_id)} : ${esc(a.text)}</button>`).join("");
+  const weights = resp.actions.map((a) => a.explanation?.weight ?? null);
+  const total = weights.every((w) => w != null) ? weights.reduce((x, y) => x + y, 0) : 0;
+  const buttons = resp.actions.map((a, i) => {
+    const p = total ? ` · ${(100 * weights[i] / total).toFixed(0)} %` : "";
+    const why = a.explanation ? `\n${Object.entries(a.explanation.factors || {}).map(([k, v]) => `${k} ×${v}`).join("\n")}` : "";
+    return `<button class="action-btn" data-action="${esc(a.id)}" title="${esc(a.id)}${esc(why)}">${esc(a.label)}${p}</button>`;
+  }).join("");
+  const forbidden = (resp.forbidden || []).slice(0, 30).map((f) => `<li><code>${esc(f.label)}</code> — ${esc(f.reason)}</li>`).join("");
   const done = st.trajectory.map((p, i) => `<tr><td>${i + 1}</td><td>${esc(p)}</td><td>${esc(productionText(p))}</td></tr>`).join("");
   $("tab-trajectory").innerHTML =
-    `<div style="margin-bottom:6px"><b>Dérivation manuelle</b> — profondeur ${st.depth}/${st.max_depth}, ${st.node_count}/${st.max_nodes} nœuds. ` +
-    (st.terminal ? "<b>État terminal : arbre complet.</b> " : `Développer <b>${esc(focus.symbol)}</b> (nœud ${focus.node_id}) : `) + `</div>` +
+    `<div style="margin-bottom:6px"><b>Dérivation manuelle</b> — profondeur ${st.depth}/${st.budget?.max_depth ?? "?"}, ${st.nodes}/${st.budget?.max_nodes ?? "?"} nœuds. ` +
+    (st.terminal ? "<b>État terminal : arbre complet</b> (voir SQL &amp; résultats). " : focus ? `Décider <b>${esc(focus[1])}</b> (nœud ${focus[0]}) : ` : "") +
+    (resp.dead_end ? '<span class="badge bad">impasse : aucune action ne mène à un arbre complet</span>' : "") + `</div>` +
+    (total ? '<div class="muted" style="margin-bottom:4px">Pourcentages : distribution du modèle heuristique conditionné par la question (survol : facteurs).</div>' : "") +
     `<div style="margin-bottom:8px">${buttons}</div>` +
+    (forbidden ? `<details style="margin-bottom:8px"><summary>${resp.forbidden.length} action(s) interdite(s) par le moteur</summary><ul>${forbidden}</ul></details>` : "") +
     `<div style="margin-bottom:8px"><button id="manual-random" ${st.terminal ? "disabled" : ""}>Action aléatoire</button> <button id="manual-undo" ${st.trajectory.length ? "" : "disabled"}>Annuler</button></div>` +
     `<table class="traj"><thead><tr><th>#</th><th>production appliquée</th><th>corps</th></tr></thead><tbody>${done}</tbody></table>`;
 }
@@ -583,11 +651,8 @@ function bind() {
   $("btn-export-json").addEventListener("click", () => exportDataset("json"));
   $("btn-export-jsonl").addEventListener("click", () => exportDataset("jsonl"));
 
-  $("theme-toggle").addEventListener("click", () => {
-    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem("gp-theme", next);
-  });
+  $("btn-answer").addEventListener("click", answerPipeline);
+  $("p-model").addEventListener("change", (e) => { $("p-neural-wrap").hidden = e.target.value !== "neural"; });
 
   $("view-static").addEventListener("click", () => setGraphView("static"));
   $("view-dynamic").addEventListener("click", () => setGraphView("dynamic"));
@@ -623,16 +688,69 @@ async function loadAndGenerate() {
   await generate();
 }
 
+// ---------------------------------------------------------------- pipeline complet (comme le Chat)
+async function answerPipeline() {
+  const q = $("p-question").value.trim();
+  if (!q) return toast("Saisir une question.");
+  const p = decisionParams();
+  const btn = $("btn-answer");
+  btn.disabled = true;
+  showBottomTab("pipeline");
+  $("tab-pipeline").innerHTML = '<span class="muted">Pipeline en cours…</span>';
+  try {
+    const r = await api.answer({ question: q, model: p.model === "weighted" ? "weighted" : p.model, greedy: p.greedy, neural_id: p.neural_id, schema_name: shell.active });
+    const steps = r.pipeline.map((s) => `<tr><td>${esc(s.label)}</td><td>${esc(s.status)}</td><td class="num">${fmtMs(s.ms)}</td></tr>`).join("");
+    $("tab-pipeline").innerHTML = `<div class="row">${statusBadge(r.status)}<b>${esc(r.reformulation || "Pas de programme")}</b><span class="muted">${fmtMs(r.total_ms)}</span><span class="spacer"></span>${tabLinks(q, "decision")}</div>
+      ${(r.warnings || []).map((w) => `<div class="card" style="border-color:var(--warn)">${esc(w)}</div>`).join("")}
+      ${r.clarification ? `<div class="card">Clarification : ${esc(r.clarification)}</div>` : ""}
+      <div class="bench-grid"><div><table class="simple"><tr><th>étape</th><th>statut</th><th class="num">durée</th></tr>${steps}</table></div>
+      <div>${r.program ? codeBlock(r.program.dsl, "dsl", { label: "DSL" }) + (r.program.sql ? codeBlock(r.program.sql, "sql", { label: "SQL" }) : "") : ""}</div></div>
+      <div id="pipe-result"></div>`;
+    if (r.result?.kind === "table") new DataTable($("pipe-result"), { name: "resultats" }).set(r.result);
+    else if (r.result?.kind === "value") $("pipe-result").innerHTML = `<div class="card">Valeur : <b>${esc(r.result.value)}</b></div>`;
+    // la trajectoire retenue est rejouable dans le mode manuel de la grammaire correspondante
+    if (r.grammar && S.examples.some((x) => x.id === r.grammar)) {
+      const ex = S.examples.find((x) => x.id === r.grammar);
+      if ($("example-select").value !== ex.id) { $("example-select").value = ex.id; applyExample(ex); await compileNow(); }
+      S.manual = { params: manualParams(), resp: await api.actions({ ...manualParams(), trajectory: r.trajectory }) };
+      S.mode = "manual";
+      S.view = "derivation";
+      renderAll();
+    }
+  } catch (err) { $("tab-pipeline").innerHTML = `<div class="card" style="border-color:var(--danger)">${esc(err.message)}</div>`; } finally { btn.disabled = false; }
+}
+
+async function loadModels() {
+  const m = await http.get("/api/decision/models");
+  const sel = $("p-model");
+  const cur = sel.value;
+  sel.innerHTML = m.models.filter((x) => x.name !== "manual").map((x) => `<option value="${x.name}" ${x.available ? "" : "disabled"} title="${esc(x.description)}">${esc(x.label)}${x.conditioned ? "" : " (non conditionné)"}${x.available ? "" : " — indisponible"}</option>`).join("");
+  sel.value = cur || ($("p-question").value.trim() ? "heuristic" : "random");
+  if (!sel.value) sel.value = "random";
+  const trained = m.models.find((x) => x.name === "neural")?.trained || [];
+  $("p-neural").innerHTML = trained.map((t) => `<option value="${esc(t.id)}">${esc(t.label || t.id)}</option>`).join("");
+  $("p-neural-wrap").hidden = sel.value !== "neural";
+  return m;
+}
+
 async function main() {
+  await initShell();
   setupResizers();
   bind();
   setGraphView("static");
+  shell.onSchemaChange(() => (S.result ? generate() : null));
   try {
-    S.examples = await api.examples();
-    $("example-select").innerHTML = S.examples.map((x) => `<option value="${esc(x.id)}" title="${esc(x.description)}">${esc(x.name)}</option>`).join("");
+    const [examples] = await Promise.all([api.examples(), loadModels()]);
+    S.examples = examples;
+    $("example-select").innerHTML = S.examples.map((x) => `<option value="${esc(x.id)}" title="${esc(x.description)}">${esc(x.name)}${x.uses_input ? " (question)" : ""}</option>`).join("");
+    initBench($("tab-bench"), { onModelsChanged: loadModels });
+    if (!$("p-question").value.trim()) $("p-question").value = "Quelles commandes dépassent 500 euros ?";
+    $("p-model").value = "heuristic";
     if (S.examples.length) {
       applyExample(S.examples[0]);
+      if (shell.question) { $("p-count").value = 1; }
       await loadAndGenerate();
+      if (shell.question) answerPipeline();
     }
   } catch (e) { reportError(e); }
 }

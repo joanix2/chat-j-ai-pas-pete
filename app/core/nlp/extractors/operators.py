@@ -35,7 +35,12 @@ OPERATORS: dict[str, dict[str, tuple[str, str, list[str]]]] = {
         "EQ": ("comparison", "=", [_w(r"égal(?:e|es|s)?\s+(?:à|a)"), _w(r"exactement"), _w(r"vaut|valent"),
                                    r"(?<![<>=!])==?(?![=>])"]),
         "BETWEEN": ("comparison", "BETWEEN", [_w(r"compris(?:e|es|s)?\s+entre"), _w(r"entre")]),
-        "CONTAINS": ("text", "LIKE", [_w(r"contien(?:t|nent)"), _w(r"contenant")]),
+        "CONTAINS": ("text", "LIKE", [_w(r"contien(?:t|nent)(?:\s+(?:la\s+chaîne|le\s+texte|le\s+mot))?"),
+                                      _w(r"contenant"),
+                                      _w(r"comport(?:e|ent|ant)(?:\s+(?:la\s+chaîne|le\s+texte|le\s+mot))?"),
+                                      _w(r"inclu(?:t|ent|ant)\s+(?:la\s+chaîne|le\s+texte|le\s+mot)"),
+                                      # « avec Martin dans leur nom »
+                                      _w(r"dans\s+(?:leur|leurs|son|sa|ses)")]),
         "STARTS_WITH": ("text", "LIKE", [_w(r"commence(?:nt)?\s+par"), _w(r"débute(?:nt)?\s+par")]),
         "ENDS_WITH": ("text", "LIKE", [_w(r"(?:se\s+)?termine(?:nt)?\s+par"), _w(r"finit|finissent\s+par")]),
         "ADD": ("arithmetic", "+", [_w(r"plus"), r"\+", _w(r"ajout(?:é|ée|er)\s+à")]),
@@ -69,7 +74,7 @@ AGGREGATIONS: dict[str, dict[str, list[str]]] = {
     "fr": {
         "AVG": [_w(r"moyenn?e"), _w(r"moyen(?:ne|nes|s)?"), _w(r"en\s+moyenne")],
         "SUM": [_w(r"somme"), _w(r"total(?:e|es|aux)?"), _w(r"au\s+total"), _w(r"cumul(?:é|ée|és|ées)?")],
-        "COUNT": [_w(r"combien(?:\s+d(?:e|'|es))?"), r"(?<![\w])nombre\s+d(?:e|'|es)", _w(r"nombre"),
+        "COUNT": [_w(r"combien(?:\s+d(?:e|'|es))?"), r"(?<![\w])nombre\s+(?:total\s+)?d(?:e|'|es)", _w(r"nombre"),
                   _w(r"compte(?:r)?"), _w(r"comptage"), _w(r"dénombr\w+")],
         "MAX": [_w(r"maximum"), _w(r"maximal(?:e|es|aux)?"), _w(r"max"),
                 _w(r"plus\s+(?:grand|élevé|haut|gros|cher|important)(?:e|es|s)?")],
@@ -151,3 +156,17 @@ class AggregationExtractor(BaseExtractor):
         return [document.candidate(type="AGGREGATION", start=s, end=e, normalized_value={"name": n, "sql": n},
                                    source="lexicon", extractor=self.name, metadata={"phrase": text[s:e]})
                 for s, e, n in sorted(kept)]
+
+
+def lexicon_spans(text: str, language: str) -> list[tuple[int, int]]:
+    """Positions des termes du lexique (opérateurs et agrégations, sauf symboles) dans `text`."""
+    out = []
+    for table in (OPERATORS.get(language, OPERATORS["fr"]), ):
+        for _name, (_fam, _sym, patterns) in table.items():
+            for p in patterns:
+                out += [(m.start(), m.end()) for m in regex.finditer(p, text, FLAGS)
+                        if m.end() > m.start() and any(ch.isalpha() for ch in m.group())]
+    for patterns in AGGREGATIONS.get(language, AGGREGATIONS["fr"]).values():
+        for p in patterns:
+            out += [(m.start(), m.end()) for m in regex.finditer(p, text, FLAGS) if m.end() > m.start()]
+    return sorted(set(out))

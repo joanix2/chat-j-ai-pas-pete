@@ -82,7 +82,7 @@ def step_dict(s: Any) -> dict[str, Any]:
             "available": [a.to_dict() for a in s.available],
             "forbidden": [{"id": a.id, "label": a.label, "reason": r} for a, r in s.forbidden[:50]],
             "selected": s.selected.to_dict(), "selected_index": s.selected_index, "node_depth": s.node_depth,
-            "depth": s.depth, "node_count": s.node_count, "bindings": s.bindings}
+            "depth": s.depth, "node_count": s.node_count, "bindings": s.bindings, "probabilities": s.probabilities}
 
 
 def generation_dict(g: Any, schema: Schema, compile_: bool, execute: bool) -> dict[str, Any]:
