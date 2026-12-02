@@ -66,22 +66,61 @@ function valueText(v) {
   return Object.entries(v).filter(([, x]) => x !== null && x !== false && x !== undefined).map(([k, x]) => `${k}=${typeof x === "object" ? JSON.stringify(x) : x}`).join(", ");
 }
 
+// valeur normalisée -> forme lisible (« deux cent cinquante euros » -> « 250 EUR », « depuis janvier » -> « ≥ 2026-01-01 »)
+const VALUE_TYPES = new Set(["INTEGER", "DECIMAL", "MONEY", "PERCENT", "QUANTITY", "DURATION", "DATE", "DATE_RANGE", "TIME", "BOOLEAN"]);
+function canonicalValue(c) {
+  const v = c.normalized_value;
+  if (v === null || v === undefined || typeof v !== "object") return String(v);
+  switch (c.type) {
+    case "MONEY": return `${v.amount} ${v.currency}`;
+    case "PERCENT": return `${v.percent} %`;
+    case "QUANTITY": return `${v.value} ${v.unit}`;
+    case "DATE_RANGE":
+      if (v.open_end) return `≥ ${v.start}`;
+      if (v.open_start) return `< ${v.end_exclusive ?? v.end}`;
+      return `[${v.start} ; ${v.end_exclusive}[`;
+    default:
+      if ("value" in v && "unit" in v) return `${v.value} ${v.unit}`;
+      if ("value" in v) return String(v.value);
+      return valueText(v);
+  }
+}
+
+// texte original où les corrections appliquées et les valeurs retenues sont remplacées par leur forme normalisée
+function canonicalText(a, preferred) {
+  const reps = preferred.filter((c) => VALUE_TYPES.has(c.type)).map((c) => ({ start: c.start, end: c.end, text: canonicalValue(c), value: true }));
+  for (const c of a.corrections.filter((x) => x.applied)) {
+    if (!reps.some((r) => r.start < c.end && c.start < r.end)) reps.push({ start: c.start, end: c.end, text: c.suggestion });
+  }
+  reps.sort((x, y) => x.start - y.start);
+  let pos = 0, out = "";
+  for (const r of reps) {
+    if (r.start < pos) continue;
+    out += esc(a.original.slice(pos, r.start)) + `<mark class="${r.value ? "t-canon" : "t-corr"}" title="${esc(a.original.slice(r.start, r.end))}">${esc(r.text)}</mark>`;
+    pos = r.end;
+  }
+  return out + esc(a.original.slice(pos));
+}
+
 function renderOverview() {
   const a = S.analysis;
   const preferred = a.candidates.filter((c) => c.preferred);
   const corrRows = a.corrections.map((c) => `<tr><td>${c.start}–${c.end}</td><td>${esc(c.original)}</td><td><b>${esc(c.suggestion)}</b>${c.alternatives.length ? ` <span class="muted">(${c.alternatives.map(esc).join(", ")})</span>` : ""}</td><td>${esc(c.source)} / ${esc(c.method)}</td><td class="num">${c.distance ?? "–"}</td><td class="num">${c.similarity != null ? c.similarity.toFixed(2) : "–"}</td><td>${c.applied ? '<span class="badge ok">appliquée</span>' : '<span class="badge">proposée</span>'}</td>
     <td><button data-corr="${esc(c.id)}" data-v="accept">accepter</button> <button data-corr="${esc(c.id)}" data-v="reject">rejeter</button></td></tr>`).join("");
-  const links = a.schema_links.map((l) => `<tr><td>${l.start}–${l.end}</td><td>${esc(l.raw_text)}</td><td>${esc(l.kind)}</td><td><b>${esc(l.target)}</b></td><td>${esc(l.method)}</td><td class="num">${l.similarity != null ? l.similarity.toFixed(2) : "–"}</td><td>${esc(l.status)}${l.preferred ? "" : " (non retenu)"}</td></tr>`).join("");
+  const links = a.schema_links.map((l) => `<tr><td>${l.start}–${l.end}</td><td>${esc(l.raw_text)}${l.metadata?.working_text && l.metadata.working_text !== l.raw_text ? ` <span class="muted">→ ${esc(l.metadata.working_text)}</span>` : ""}</td><td>${esc(l.kind)}</td><td><b>${esc(l.target)}</b></td><td>${esc(l.method)}</td><td class="num">${l.similarity != null ? l.similarity.toFixed(2) : "–"}</td><td>${esc(l.status)}${l.preferred ? "" : " (non retenu)"}</td></tr>`).join("");
   $("pane-overview").innerHTML = `
     <div class="section-title">Texte</div>
     <table class="simple">
       <tr><th>original</th><td class="span-text">${esc(a.original)}</td></tr>
       <tr><th>normalisé</th><td class="span-text">${esc(a.normalized)}</td></tr>
       <tr><th>de travail (corrections appliquées)</th><td class="span-text">${esc(a.working)}</td></tr>
+      <tr><th>forme canonique (valeurs normalisées)</th><td class="span-text">${canonicalText(a, preferred)}</td></tr>
     </table>
+    <p class="muted">« normalisé » ne touche qu'à la typographie (espaces, apostrophes, Unicode) ; « de travail » applique les corrections ; la forme canonique montre en plus les valeurs telles que le programme les utilise. Toutes les positions se rapportent au texte original.</p>
     <p class="muted">Langue : <b>${esc(a.language)}</b>${a.language_detected ? ` (détectée : ${esc(a.language_detected)})` : ""} · date de référence ${esc(a.reference_date)} · fuseau ${esc(a.timezone)}</p>
     <div class="section-title">Valeurs et concepts repérés (interprétations retenues)</div>
-    <div class="span-text">${annotate(a.working, preferred.map((c) => ({ start: c.start, end: c.end, cls: `t-${c.type}`, title: `${c.type} → ${valueText(c.normalized_value)} (${c.extractor}, ${c.status})` })))}</div>
+    <div class="span-text">${annotate(a.original, preferred.map((c) => ({ start: c.start, end: c.end, cls: `t-${c.type}`, title: `${c.type} → ${valueText(c.normalized_value)} (${c.extractor}, ${c.status})` })))}</div>
+    ${valueRows(preferred)}
     <div class="section-title">Corrections orthographiques (${a.corrections.length})</div>
     ${corrRows ? `<table class="simple"><tr><th>pos.</th><th>original</th><th>suggestion</th><th>source / méthode</th><th class="num">dist.</th><th class="num">sim.</th><th>état</th><th></th></tr>${corrRows}</table>` : '<p class="muted">Aucune correction.</p>'}
     <div class="section-title">Entités nommées spaCy (${a.entities.length})</div>
@@ -91,6 +130,13 @@ function renderOverview() {
     <div class="section-title">Non reconnus (${a.unrecognized.length})</div>
     ${a.unrecognized.length ? a.unrecognized.map((u) => `<span class="pill hyp" title="${u.start}–${u.end} ${esc(u.pos || "")}">${esc(u.text)}</span>`).join("") : '<p class="muted">Aucun.</p>'}
     ${a.protected.length ? `<div class="section-title">Segments protégés</div>${a.protected.map((p) => `<span class="pill" title="${p.start}–${p.end}">${esc(p.text)} : ${esc(p.kind)}</span>`).join("")}` : ""}`;
+}
+
+function valueRows(preferred) {
+  const vals = preferred.filter((c) => VALUE_TYPES.has(c.type));
+  if (!vals.length) return "";
+  return `<table class="simple" style="margin-top:6px"><tr><th>fragment</th><th>type</th><th>valeur normalisée</th></tr>${vals.map((c) =>
+    `<tr><td>${esc(c.raw_text)}</td><td>${esc(c.type)}</td><td style="font-family:var(--mono)"><b>${esc(canonicalValue(c))}</b>${c.type === "DATE_RANGE" ? ` <span class="muted">(${esc(valueText(c.normalized_value))})</span>` : ""}</td></tr>`).join("")}</table>`;
 }
 
 function renderTokens() {

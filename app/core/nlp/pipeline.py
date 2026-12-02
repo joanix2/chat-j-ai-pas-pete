@@ -430,7 +430,8 @@ class NLPPipeline:
             working=(d.working.text if d.working else d.original), language=d.language,
             language_detected=st.detected.get("detected"), reference_date=ref, timezone=st.config.timezone,
             tokens=d.tokens, entities=d.entities, protected=d.protected, corrections=d.corrections,
-            candidates=d.candidates, schema_links=d.schema_links, unrecognized=st.unrecognized, context=st.symbolic,
+            candidates=d.candidates, schema_links=_links_on_original(d), unrecognized=st.unrecognized,
+            context=st.symbolic,
             trace=trace, config=st.config)
 
 
@@ -441,6 +442,19 @@ def _wtok(t, lemma: bool = False, pos: bool = False) -> WTok:
 
 
 # -- résolution d'ambiguïtés ---------------------------------------------------------------------------------------
+def _links_on_original(d: Any) -> list[Any]:
+    """Liens exposés en positions du texte original (comme les candidats) ; le fragment de travail (corrigé) est
+    gardé en métadonnée. En interne, les extracteurs travaillent sur le texte de travail."""
+    if d.working is None:
+        return list(d.schema_links)
+    out = []
+    for l in d.schema_links:
+        a, b = d.original_span(l.start, l.end)
+        out.append(l.model_copy(update={"start": a, "end": b, "raw_text": d.original[a:b],
+                                         "metadata": {**l.metadata, "working_text": l.raw_text}}))
+    return out
+
+
 def split_aggregation_edges(candidates: list[SymbolCandidate]) -> list[SymbolCandidate]:
     """« le montant total des commandes » : un lien d'attribut qui englobe un mot d'agrégation à son bord
     (« montant total » -> Orders.total) masquerait la somme demandée. L'attribut est raccourci (« montant ») pour
@@ -556,6 +570,6 @@ def build_symbolic_context(st: _State) -> dict[str, Any]:
                    if c.type in ("INTEGER", "DECIMAL", "MONEY", "PERCENT", "QUANTITY", "DURATION", "DATE",
                                  "DATE_RANGE", "TIME", "BOOLEAN", "TEXT", "ENTITY")],
         "corrections": [c.model_dump() for c in d.corrections if c.applied],
-        "schema_links": [l.model_dump() for l in d.schema_links],
+        "schema_links": [l.model_dump() for l in _links_on_original(d)],
         "unrecognized": st.unrecognized,
     }

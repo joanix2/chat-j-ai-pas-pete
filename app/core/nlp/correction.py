@@ -99,6 +99,8 @@ class SpellCorrector:
             if best is None:
                 continue
             suggestion, alternatives, source, method, dist, sim = best
+            if _after_plural_determiner(tokens, k):
+                suggestion = self._plural(suggestion)
             a, b = norm.to_original(tok.start, tok.end)
             cid = f"corr:{a}-{b}"
             corr = Correction(id=cid, start=a, end=b, original=word, suggestion=suggestion, alternatives=alternatives,
@@ -148,6 +150,17 @@ class SpellCorrector:
         term, dist, _ = hits[0]
         return (_adapt_case(word, term, False), [h[0] for h in hits[1:] if h[1] == dist], "symspell", "lexicon",
                 int(dist), round(DamerauLevenshtein.normalized_similarity(low, term), 4))
+
+    def _plural(self, word: str) -> str:
+        """« les comand » -> « commandes » : accord avec un déterminant pluriel, si la forme plurielle est attestée
+        (vocabulaire métier ou dictionnaire)."""
+        low = word.lower()
+        if low.endswith(("s", "x", "z")) or " " in low:
+            return word
+        for plural in (low + "s", low + "x"):
+            if fold(plural) in self.vocab or (self.sym is not None and plural in self.sym.words):
+                return word + plural[len(low):]
+        return word
 
     def _function_word(self, word: str, k: int, tokens: list[WTok]):
         if self.sym is None or word.isupper() or (word[:1].isupper() and k > 0 and not _after_sentence_end(tokens, k)):
@@ -201,6 +214,24 @@ class SpellCorrector:
 @lru_cache(maxsize=4)
 def _stop_words(lang: str) -> frozenset[str]:
     return frozenset(__import__(f"spacy.lang.{lang}.stop_words", fromlist=["STOP_WORDS"]).STOP_WORDS)
+
+
+PLURAL_DETERMINERS = frozenset({"les", "des", "ces", "mes", "tes", "ses", "nos", "vos", "leurs", "aux", "plusieurs",
+                                "quelques", "certains", "certaines", "the", "these", "those"})
+
+
+def _after_plural_determiner(tokens: list[WTok], k: int) -> bool:
+    j = k - 1
+    while j >= 0 and tokens[j].is_space:
+        j -= 1
+    if j >= 0 and tokens[j].text.lower() in PLURAL_DETERMINERS:
+        return True
+    if j >= 0 and tokens[j].text.lower() in ("de", "d'", "d’"):  # « combien de commandes », « nombre de clients »
+        i = j - 1
+        while i >= 0 and tokens[i].is_space:
+            i -= 1
+        return i >= 0 and tokens[i].text.lower() in ("combien", "beaucoup", "trop", "peu")
+    return False
 
 
 def _near_number(tokens: list[WTok], k: int) -> bool:

@@ -179,7 +179,16 @@ def test_semantic_gaps_block_answered(question, kind):
 def test_schema_term_typo_beats_a_closer_rare_word():
     # « comand » -> « commande » (terme du schéma, distance 2) et non « romand » (mot courant, distance 1)
     r = ask("Affiche les comand de plus de deux cent cinquante euros depuis janvier")
-    assert [(c["original"], c["suggestion"]) for c in r["analysis_summary"]["corrections"]] == [("comand", "commande")]
+    # accord avec « les » : la forme plurielle attestée est proposée
+    assert [(c["original"], c["suggestion"]) for c in r["analysis_summary"]["corrections"]] == [("comand", "commandes")]
     assert r["status"] == "answered"
     assert "GreaterThan(Orders.total, 250)" in r["program"]["dsl"]
     assert 'GreaterEqual(Orders.ordered_at, "2026-01-01")' in r["program"]["dsl"]
+
+
+@pytest.mark.parametrize("question,working", [
+    ("Combien de comande ?", "Combien de commandes ?"),
+    ("Le clint de Lyon", "Le client de Lyon"),
+])
+def test_correction_agrees_with_determiner(question, working):
+    assert ask(question)["analysis_summary"]["working"] == working
