@@ -92,7 +92,10 @@ class SpellCorrector:
                 general = None if proper else self._general(word, near)
                 # le vocabulaire métier l'emporte à distance égale, pas contre un mot courant plus proche
                 # (« Afiche » -> « Affiche » à 1, et non la valeur « Alice » à 2)
-                best = general if domain is None or (general is not None and general[4] < domain[4]) else domain
+                # … mais seulement contre une *valeur* de la base : un terme du schéma (table, colonne) garde la
+                # priorité (« comand » -> « commande » à 2, et non l'adjectif « romand » à 1)
+                best = general if domain is None or (general is not None and domain[2] == "values"
+                                                     and general[4] < domain[4]) else domain
             if best is None:
                 continue
             suggestion, alternatives, source, method, dist, sim = best

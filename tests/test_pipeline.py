@@ -174,3 +174,12 @@ def test_semantic_gaps_block_answered(question, kind):
     assert r["status"] != "answered" and not r["reliable"]
     assert any(a["kind"] == kind for a in r["ambiguities"]), r["ambiguities"]
     assert r["clarification"]
+
+
+def test_schema_term_typo_beats_a_closer_rare_word():
+    # « comand » -> « commande » (terme du schéma, distance 2) et non « romand » (mot courant, distance 1)
+    r = ask("Affiche les comand de plus de deux cent cinquante euros depuis janvier")
+    assert [(c["original"], c["suggestion"]) for c in r["analysis_summary"]["corrections"]] == [("comand", "commande")]
+    assert r["status"] == "answered"
+    assert "GreaterThan(Orders.total, 250)" in r["program"]["dsl"]
+    assert 'GreaterEqual(Orders.ordered_at, "2026-01-01")' in r["program"]["dsl"]

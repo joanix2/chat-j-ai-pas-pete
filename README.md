@@ -198,7 +198,7 @@ Correctifs issus de l'analyse des échecs :
 |---|---|---|
 | Faute sur un mois corrigée vers un mot plus fréquent | « novmbre » → « nombre » (alias métier) : la période devenait l'année entière | vocabulaire fermé des mois prioritaire (`correction.py`, `_priority`) |
 | Forme fléchie absente du dictionnaire « corrigée » | « liés » → « lits » / « lines » | une flexion d'un mot attesté (« lier ») n'est jamais corrigée |
-| Valeur métier préférée à un mot courant plus proche | « Afiche » → « Alice » (valeur de la base) au lieu de « Affiche » | le vocabulaire métier ne gagne qu'à distance égale |
+| Valeur de la base préférée à un mot courant plus proche | « Afiche » → « Alice » au lieu de « Affiche » | une valeur de la base ne gagne qu’à distance égale ; un terme du schéma garde la priorité (« comand » → « commande », pas « romand ») |
 | Mot-outil de 3 lettres non corrigé | « Qel » | correction vers un mot-outil de même initiale seulement |
 | Faux nom propre spaCy | « ville de » (ENTITY) devenait une valeur de statut | une suite de mots courants en minuscules n'est pas une entité |
 | Motif « avec X dans leur nom » | la valeur précède l'opérateur | l'opérateur CONTAINS porte sur « avec/ayant » |
