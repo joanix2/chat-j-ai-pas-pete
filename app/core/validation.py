@@ -225,7 +225,7 @@ def check_derivation_tree(
             continue
         kids = n["children"]
         if len(kids) != len(prod.symbols) or any(
-            k["type"] != s.kind or k["name"] != s.value
+            k["type"] != ("nonterminal" if s.is_rule else s.kind) or k["name"] != s.value
             for k, s in zip(kids, prod.symbols)
         ):
             problems.append(f"nœud {n['id']} : enfants non conformes à {pid}")

@@ -20,6 +20,7 @@ class CompiledGrammar:
     start: str | None
     grammar_id: str
     diagnostics: list[Diagnostic]
+    registry: Any = None
 
     @property
     def ok(self) -> bool:
@@ -36,13 +37,19 @@ def grammar_id_of(text: str) -> str:
     return hashlib.sha256(normalized.encode("utf-8")).hexdigest()[:12]
 
 
-def compile_grammar(text: str, start: str | None = None) -> CompiledGrammar:
+def compile_grammar(text: str, start: str | None = None, registry: Any = None) -> CompiledGrammar:
     parsed = parse_grammar(text)
     grammar = parsed.grammar
+    if registry is None:
+        from .providers.registry import default_registry
+        registry = default_registry()
     chosen = start or grammar.start or next(iter(grammar.rules), None)
     analysis = GrammarAnalysis(grammar, chosen)
-    diagnostics = parsed.diagnostics + validate(grammar, chosen, analysis)
-    return CompiledGrammar(grammar, analysis, chosen, grammar_id_of(text), diagnostics)
+    diagnostics = parsed.diagnostics + validate(grammar, chosen, analysis, registry)
+    if chosen in grammar.rules and grammar.rule_params(chosen):
+        diagnostics.append(Diagnostic("error", "START_PARAMS", f"Le symbole initial « {chosen} » ne doit pas avoir de paramètres",
+                                      grammar.rule_lines.get(chosen), None, chosen))
+    return CompiledGrammar(grammar, analysis, chosen, grammar_id_of(text), diagnostics, registry)
 
 
 def _finite(x: float) -> int | None:
@@ -56,7 +63,7 @@ def rule_summaries(c: CompiledGrammar) -> list[dict[str, Any]]:
             "name": name,
             "productions": [
                 {"id": p.id, "index": p.index, "text": p.text, "label": p.label,
-                 "recursive": any(not s.terminal and (s.value == name or name in a.reach.get(s.value, ()))
+                 "recursive": any(s.is_rule and (s.value == name or name in a.reach.get(s.value, ()))
                                   for s in p.symbols)}
                 for p in prods
             ],
@@ -65,6 +72,8 @@ def rule_summaries(c: CompiledGrammar) -> list[dict[str, Any]]:
             "recursive": name in a.recursive_rules,
             "min_depth": _finite(a.min_depth[name]),
             "min_nodes": _finite(a.min_nodes[name]),
+            "min_decisions": _finite(a.min_decisions[name]),
+            "params": [str(x) for x in c.grammar.rule_params(name)],
         }
         for name, prods in c.grammar.rules.items()
     ]
@@ -95,7 +104,7 @@ def build_graph(c: CompiledGrammar) -> dict[str, Any]:
         for p in prods:
             pid = f"prod:{p.id}"
             rec_edges = [s.value for s in p.symbols
-                         if not s.terminal and (s.value == rule or rule in a.reach.get(s.value, ()))]
+                         if s.is_rule and (s.value == rule or rule in a.reach.get(s.value, ()))]
             nodes[pid] = {
                 "id": pid, "kind": "production", "label": str(p.index + 1), "rule": rule,
                 "index": p.index, "production_id": p.id, "text": p.text, "ast_label": p.label,
@@ -108,9 +117,15 @@ def build_graph(c: CompiledGrammar) -> dict[str, Any]:
                     tid = f"t:{s.value}"
                     nodes.setdefault(tid, {"id": tid, "kind": "terminal", "label": str(s), "text": s.value})
                     recursive = False
+                elif s.provider:
+                    tid = f"d:{s.value}"
+                    nodes.setdefault(tid, {"id": tid, "kind": "dynamic", "label": "@" + s.value,
+                                           "text": s.value})
+                    recursive = False
                 else:
                     tid = nt_node(s.value)
                     recursive = s.value in rec_edges
                 edges.append({"id": f"seq:{p.id}:{pos}", "source": pid, "target": tid, "kind": "sequence",
-                              "order": pos, "recursive": recursive})
+                              "order": pos, "recursive": recursive, "detail": str(s) if not s.terminal else None,
+                              "decision": a.orders[p.id].index(pos - 1) + 1 if p.id in a.orders else pos})
     return {"nodes": list(nodes.values()), "edges": edges}

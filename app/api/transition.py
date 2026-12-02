@@ -1,80 +1,78 @@
+"""Réseau de transition pas à pas : l'état est reconstruit par rejeu de la trajectoire (sans état serveur)."""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from typing import Any
 
-from ..core.transition import InvalidActionError, LimitsError, State, TransitionEngine, TransitionError
-from ..schemas.common import ActionOut
-from ..schemas.transition import (
-    PendingOut,
-    StateOut,
-    TransitionActionsRequest,
-    TransitionInitRequest,
-    TransitionResponse,
-    TransitionStepRequest,
-)
-from .deps import http_error, require_compiled
+from fastapi import APIRouter
+from fastapi.encoders import jsonable_encoder
+from pydantic import BaseModel, Field
+
+from ..core.decision.heuristic import HeuristicDecisionModel
+from ..core.nodes import normalize_ast
+from ..core.transition import TransitionEngine, TransitionError
+from ..services import compile_and_run, compiled_grammar, derivation_context, http_error, resolve_schema
+from .generation import InputRequest, Limits, prepare_input
+from .grammar import GrammarRequest
 
 router = APIRouter(prefix="/api/transition", tags=["transition"])
 
 
-def _state_out(state: State) -> StateOut:
-    focus = state.focus
-    return StateOut(
-        start=state.grammar.start or "", max_depth=state.max_depth, max_nodes=state.max_nodes,
-        tree=state.tree(), expression=state.expression(partial=True), depth=state.depth,
-        node_count=state.node_count,
-        pending=[PendingOut(node_id=i, symbol=state.nodes[i].symbol, depth=state.nodes[i].depth)
-                 for i in state.pending],
-        trajectory=[a.production_id for a in state.trajectory],
-        terminal=not state.pending, focus_node_id=focus.id if focus else None,
-    )
+class TransitionRequest(GrammarRequest, Limits, InputRequest):
+    trajectory: list[str] = Field(default_factory=list, description="Identifiants d'actions déjà appliquées")
+    action: str | None = Field(None, description="Action à appliquer (étape)")
+    explain: bool = Field(False, description="Ajoute les facteurs du modèle heuristique pour chaque action")
 
 
-def _response(engine: TransitionEngine, state: State, applied=None) -> TransitionResponse:
-    return TransitionResponse(
-        state=_state_out(state),
-        actions=[ActionOut.model_validate(a) for a in engine.available_actions(state)],
-        applied=ActionOut.model_validate(applied) if applied else None,
-    )
-
-
-def _init(req: TransitionInitRequest) -> tuple[TransitionEngine, State]:
-    compiled = require_compiled(req)
-    engine = TransitionEngine(req.max_depth, req.max_nodes)
+def _session(req: TransitionRequest):
+    c = compiled_grammar(req.grammar, req.start)
+    schema = resolve_schema(req.schema_)
+    input_ctx, _ = prepare_input(req, schema, req.grammar)
+    engine = TransitionEngine(derivation_context(schema, input_ctx), req.max_depth, req.max_nodes)
     try:
-        return engine, engine.initial_state(compiled)
-    except LimitsError as e:
-        raise http_error(422, str(e)) from None
-
-
-def _replayed(req: TransitionActionsRequest) -> tuple[TransitionEngine, State]:
-    engine, state = _init(req)
-    try:
-        for pid in req.trajectory:
-            state = engine.transition(state, engine.action_by_id(state, pid))
-    except InvalidActionError as e:
+        state = engine.initial_state(c)
+        for aid in req.trajectory:
+            state = engine.transition(state, engine.action_by_id(state, aid))
+    except TransitionError as e:
         raise http_error(409, f"Trajectoire invalide : {e}") from None
-    return engine, state
+    return c, schema, input_ctx, engine, state
 
 
-@router.post("/init", response_model=TransitionResponse)
-def init(req: TransitionInitRequest) -> TransitionResponse:
-    engine, state = _init(req)
-    return _response(engine, state)
+def _response(c, schema, input_ctx, engine, state, req, applied=None) -> dict[str, Any]:
+    allowed, forbidden = engine.available_actions_and_forbidden(state)
+    actions = [a.to_dict() for a in allowed]
+    if req.explain and allowed:
+        model = HeuristicDecisionModel(input_ctx, greedy=True)
+        for d, ex in zip(actions, model.explain(state, allowed)):
+            d["explanation"] = {"weight": ex["weight"], "factors": ex["factors"]}
+    out = {"state": {**engine.describe(state), "tree": state.tree(), "trajectory": [a.id for a in state.trajectory]},
+           "actions": actions,
+           "forbidden": [{"id": a.id, "label": a.label, "reason": r} for a, r in forbidden[:100]],
+           "dead_end": engine.is_dead_end(state), "applied": applied.to_dict() if applied else None}
+    if out["state"]["terminal"]:
+        ast = normalize_ast(c.grammar, state.tree())
+        out["ast"] = ast
+        out["compiled"] = compile_and_run(ast, schema, True)
+    return jsonable_encoder(out)
 
 
-@router.post("/actions", response_model=TransitionResponse)
-def actions(req: TransitionActionsRequest) -> TransitionResponse:
-    engine, state = _replayed(req)
-    return _response(engine, state)
+@router.post("/init")
+def init(req: TransitionRequest) -> dict[str, Any]:
+    return _response(*_session(req), req)
 
 
-@router.post("/step", response_model=TransitionResponse)
-def step(req: TransitionStepRequest) -> TransitionResponse:
-    engine, state = _replayed(req)
+@router.post("/actions")
+def actions(req: TransitionRequest) -> dict[str, Any]:
+    return _response(*_session(req), req)
+
+
+@router.post("/step")
+def step(req: TransitionRequest) -> dict[str, Any]:
+    c, schema, input_ctx, engine, state = _session(req)
+    if not req.action:
+        raise http_error(422, "`action` requis")
     try:
         action = engine.action_by_id(state, req.action)
         state = engine.transition(state, action)
     except TransitionError as e:
-        raise HTTPException(409, {"message": str(e), "diagnostics": []}) from None
-    return _response(engine, state, applied=action)
+        raise http_error(409, str(e)) from None
+    return _response(c, schema, input_ctx, engine, state, req, applied=action)

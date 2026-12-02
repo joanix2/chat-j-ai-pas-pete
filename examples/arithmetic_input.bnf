@@ -1,0 +1,8 @@
+# Arithmétique pilotée par une question en langage naturel : les opérandes et l'opérateur viennent de @input.*
+# Contraintes de position : l'opérande gauche précède l'opérateur, l'opérande droit le suit
+# (la même occurrence ne peut donc pas servir deux fois ; deux « 2 » distincts restent deux candidats).
+@start Expr
+@collapse Expr
+
+Expr ::= @input.numbers as a where before(op) @input.arithmetic as op @input.numbers as b where after(op) [4] -> BinOp
+       | @input.numbers as n [1] -> Literal

@@ -1,0 +1,34 @@
+# Algèbre relationnelle pilotée par une question : tables, attributs, comparateurs, valeurs, agrégations et
+# périodes viennent des candidats @input.* ; le schéma ne sert qu'à relier les tables et à typer les colonnes.
+# Produit le même AST que examples/relational.bnf (même compilateur SQL).
+@start Query
+@drop "(" ")" "," "SCAN" "JOIN" "FILTER" "PROJECT" "SUMMARY" "GROUP" "AND" "BETWEEN" "COUNT" "*"
+@collapse Query Body Source Pred
+
+Query ::= Body
+
+Body ::= Source(s) [4]
+       | "PROJECT" "(" Source(s) "," Cols(s) ")" [1] -> Project
+       | "SUMMARY" "(" Source(s) "," Agg(s) ")" [3] -> Summary
+       | "GROUP" "(" Source(s) "," @input.columns(s) as k "," Agg(s) ")" [1] -> Group
+
+Source(?s) ::= Rel(s) [4]
+             | "FILTER" "(" Rel(s) "," Pred(s) ")" [3] -> Filter
+
+Rel(?s) ::= "SCAN" "(" @input.tables as t where unused() ")" @relational.scan(t) as s [4] -> Scan
+          | "JOIN" "(" Rel(s1) "," "SCAN" "(" @input.neighbors(s1) as t2 where unused() ")" "," @relational.join_on(s1, t2) as on ")" @relational.join(s1, on) as s [1] -> Join
+
+Cols(s) ::= @input.columns(s) as c1 -> Columns
+          | @input.columns(s) as c1 "," @input.columns(s) as c2 where differs(c1) -> Columns
+
+Pred(s) ::= Cmp(s) [10]
+          | "AND" "(" Cmp(s) "," Cmp(s) ")" [1] -> And
+
+Cmp(s) ::= @input.comparators as op where unused() "(" @input.comparable_columns(s) as a "," @input.values(type(a)) as v where compatible(a) where after(op) where unused() ")" [6] -> Compare
+         | @input.implicit_equality(a) as op "(" @input.comparable_columns(s) as a "," @input.values(type(a)) as v where compatible(a) where unused() ")" [6] -> Compare
+         | "BETWEEN" "(" @input.temporal_columns(s) as a "," @input.date_ranges as r where unused() @input.range_start(r) as lo "," @input.range_end(r) as hi ")" [5] -> Between
+         | @input.date_ranges as r where unused() @input.range_comparator(r) as op "(" @input.temporal_columns(s) as a "," @input.range_bound(r) as v ")" [5] -> Compare
+
+Agg(s) ::= @input.counts as f where unused() "(" "*" ")" [1] -> CountAll
+         | @input.aggregations as f where unused() "(" @relational.columns(s) as c where aggregable(f) ")" [3] -> Aggregate
+

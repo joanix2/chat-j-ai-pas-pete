@@ -1,17 +1,22 @@
-"""Génération procédurale d'arbres : moteur de transition + modèle de décision."""
+"""Génération procédurale : moteur de transition + modèle de décision + retour arrière borné."""
 from __future__ import annotations
 
 import secrets
 from dataclasses import dataclass, field
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Sequence
 
 from .compiler import CompiledGrammar
 from .decision import DecisionModel, RandomDecisionModel, WeightedDecisionModel
 from .nodes import normalize_ast
-from .transition import Action, State, TransitionEngine
+from .providers.registry import Context
+from .transition import Action, State, TransitionEngine, TransitionError
 from .validation import check_derivation_tree
 
 ModelFactory = Callable[[int], DecisionModel]  # graine de l'arbre -> modèle
+
+
+class GenerationError(RuntimeError):
+    """Aucune dérivation complète trouvée (impasses non résolues dans la limite de retours arrière)."""
 
 
 @dataclass
@@ -19,24 +24,30 @@ class GenerationConfig:
     count: int = 1
     max_depth: int = 12
     max_nodes: int = 200
+    max_decisions: int | None = None
     seed: int | None = None
     weights: dict[str, float] = field(default_factory=dict)
+    strategy: str = "dfs"
+    max_backtracks: int = 200
 
 
 @dataclass
 class DecisionStep:
-    """Une décision : état avant l'action, actions disponibles, action choisie, mesures après l'action."""
+    """Une décision : nœud décidé, actions disponibles/écartées, action choisie, mesures après l'action."""
 
     step: int  # 1..n
     node_id: int
-    rule: str
-    pending: list[str]  # symboles restant à développer avant l'action (le premier est développé)
+    rule: str  # symbole du nœud décidé (règle ou chemin de fournisseur)
+    kind: str  # "production" | "candidate"
+    pending: list[str]  # symboles restant à décider avant l'action
     available: list[Action]
+    forbidden: list[tuple[Action, str]]
     selected: Action
     selected_index: int
     node_depth: int
     depth: int
     node_count: int
+    bindings: dict[str, Any]
 
 
 @dataclass
@@ -50,11 +61,17 @@ class Generation:
     depth: int
     node_count: int
     trajectory: list[DecisionStep]
+    backtracks: int = 0
+
+    @property
+    def action_ids(self) -> list[str]:
+        return [s.selected.id for s in self.trajectory]
 
 
 def unknown_weight_keys(grammar: CompiledGrammar, weights: Iterable[str]) -> list[str]:
+    """Clés de pondération qui ne désignent ni une production, ni un candidat (`kind:`/`type:name`)."""
     known = {p.id for p in grammar.grammar.productions()}
-    return sorted(set(weights) - known)
+    return sorted(k for k in set(weights) if k not in known and ":" not in k and "#" not in k)
 
 
 def default_model_factory(weights: dict[str, float]) -> ModelFactory:
@@ -63,44 +80,101 @@ def default_model_factory(weights: dict[str, float]) -> ModelFactory:
     return lambda seed: RandomDecisionModel(seed)
 
 
+@dataclass
+class _Frame:
+    state: State
+    actions: list[Action]
+    forbidden: list[tuple[Action, str]]
+    excluded: set[str] = field(default_factory=set)
+    selected: Action | None = None
+
+
 def run_derivation(
-    engine: TransitionEngine, grammar: CompiledGrammar, model: DecisionModel
-) -> tuple[State, list[DecisionStep]]:
+    engine: TransitionEngine, grammar: CompiledGrammar, model: DecisionModel, max_backtracks: int = 200
+) -> tuple[State, list[DecisionStep], int]:
+    """Dérive un arbre complet. Une impasse (symbole dynamique sans candidat admissible) provoque un
+    retour arrière borné : l'action menant à l'impasse est écartée puis une autre est tirée.
+
+    Retourne (état final, trajectoire, nombre de retours arrière).
+    """
     state = engine.initial_state(grammar)
-    steps: list[DecisionStep] = []
+    frames: list[_Frame] = []
+    backtracks = 0
     while not engine.is_terminal(state):
-        actions = engine.available_actions(state)
-        if not actions:
-            raise RuntimeError("aucune action disponible dans un état non terminal")
-        focus = state.focus
-        assert focus is not None
-        pending = state.pending_symbols()
-        selected = model.select(state, actions)
-        state = engine.transition(state, selected)  # lève InvalidActionError si le modèle triche
+        frames.append(_Frame(state, *engine.available_actions_and_forbidden(state)))
+        while True:
+            frame = frames[-1]
+            remaining = [a for a in frame.actions if a.id not in frame.excluded]
+            if remaining:
+                break
+            if not frame.actions:
+                # Impasse franche : saut arrière vers l'expansion du parent du nœud bloqué (un choix de
+                # production antérieur a rendu le fournisseur insatisfiable), avant le retour chronologique.
+                focus = engine.focus(frame.state)
+                blamed = engine.blockers(frame.state, focus) if focus is not None else set()
+                culprit = next((i for i in range(len(frames) - 2, -1, -1)
+                                if (f := engine.focus(frames[i].state)) is not None and f.id in blamed
+                                and frames[i].selected is not None), None)
+                if culprit is not None:
+                    backtracks += len(frames) - 1 - culprit
+                    del frames[culprit + 1:]
+                    frames[culprit].excluded.add(frames[culprit].selected.id)  # type: ignore[union-attr]
+                    if backtracks > max_backtracks:
+                        raise GenerationError(f"impasse de dérivation ({backtracks} retour(s) arrière)")
+                    continue
+                parent = focus.parent if focus is not None else None
+                target = next((i for i in range(len(frames) - 2, -1, -1)
+                               if (f := engine.focus(frames[i].state)) is not None and f.id == parent
+                               and frames[i].selected is not None), None)
+                if target is not None:
+                    backtracks += len(frames) - 1 - target
+                    del frames[target + 1:]
+                    frames[target].excluded.add(frames[target].selected.id)  # type: ignore[union-attr]
+                    if backtracks > max_backtracks:
+                        raise GenerationError(f"impasse de dérivation ({backtracks} retour(s) arrière)")
+                    continue
+            frames.pop()
+            backtracks += 1
+            if not frames or backtracks > max_backtracks:
+                raise GenerationError(f"impasse de dérivation ({backtracks} retour(s) arrière)")
+            assert frames[-1].selected is not None
+            frames[-1].excluded.add(frames[-1].selected.id)
+        frame.selected = model.select(frame.state, remaining)
+        state = engine.transition(frame.state, frame.selected)
+
+    steps: list[DecisionStep] = []
+    for i, fr in enumerate(frames):
+        focus = engine.focus(fr.state)
+        assert focus is not None and fr.selected is not None
+        after = frames[i + 1].state if i + 1 < len(frames) else state
+        scope = fr.state.scopes.get(focus.parent, {}) if focus.parent is not None else {}
         steps.append(DecisionStep(
-            step=len(steps) + 1, node_id=focus.id, rule=focus.symbol, pending=pending,
-            available=actions, selected=selected, selected_index=actions.index(selected),
-            node_depth=focus.depth, depth=state.depth, node_count=state.node_count,
+            step=i + 1, node_id=focus.id, rule=focus.symbol, kind=fr.selected.kind,
+            pending=fr.state.pending_symbols(), available=fr.actions, forbidden=fr.forbidden,
+            selected=fr.selected, selected_index=fr.actions.index(fr.selected), node_depth=focus.depth,
+            depth=after.depth, node_count=after.node_count,
+            bindings={k: getattr(v, "id", v) for k, v in scope.items()},
         ))
-    return state, steps
+    return state, steps, backtracks
 
 
 def generate(
-    grammar: CompiledGrammar, config: GenerationConfig, model_factory: ModelFactory | None = None
+    grammar: CompiledGrammar, config: GenerationConfig, model_factory: ModelFactory | None = None,
+    context: Context | None = None,
 ) -> list[Generation]:
     """Génère `config.count` arbres ; l'arbre i utilise la graine `seed + i` (reproductible isolément)."""
     if config.count < 1:
         raise ValueError("count >= 1 requis")
     unknown = unknown_weight_keys(grammar, config.weights)
     if unknown:
-        raise ValueError(f"pondérations pour des productions inconnues : {', '.join(unknown)}")
+        raise ValueError(f"pondérations pour des clés inconnues : {', '.join(unknown)}")
     factory = model_factory or default_model_factory(config.weights)
     base = config.seed if config.seed is not None else secrets.randbelow(2**31)
-    engine = TransitionEngine(config.max_depth, config.max_nodes)
+    engine = TransitionEngine(context, config.max_depth, config.max_nodes, config.max_decisions, config.strategy)
     out: list[Generation] = []
     for i in range(config.count):
         seed = base + i
-        state, steps = run_derivation(engine, grammar, factory(seed))
+        state, steps, backtracks = run_derivation(engine, grammar, factory(seed), config.max_backtracks)
         tree = state.tree()
         problems = check_derivation_tree(grammar.grammar, tree, grammar.start, config.max_depth, config.max_nodes)
         if problems:
@@ -108,16 +182,45 @@ def generate(
         out.append(Generation(
             index=i, seed=seed, start=grammar.start or "", expression=state.expression(), tree=tree,
             ast=normalize_ast(grammar.grammar, tree), depth=state.depth, node_count=state.node_count,
-            trajectory=steps,
+            trajectory=steps, backtracks=backtracks,
         ))
     return out
 
 
-def replay(grammar: CompiledGrammar, production_ids: Iterable[str], max_depth: int = 12,
-           max_nodes: int = 200) -> State:
-    """Reconstruit un état (et donc un arbre) à partir d'une trajectoire d'identifiants de productions."""
-    engine = TransitionEngine(max_depth, max_nodes)
+def replay(grammar: CompiledGrammar, action_ids: Iterable[str], max_depth: int = 12, max_nodes: int = 200,
+           context: Context | None = None, max_decisions: int | None = None, strategy: str = "dfs") -> State:
+    """Reconstruit un état à partir d'une suite d'identifiants d'actions (productions et candidats)."""
+    engine = TransitionEngine(context, max_depth, max_nodes, max_decisions, strategy)
     state = engine.initial_state(grammar)
-    for pid in production_ids:
-        state = engine.transition(state, engine.action_by_id(state, pid))
+    for aid in action_ids:
+        state = engine.transition(state, engine.action_by_id(state, aid))
     return state
+
+
+def export_trajectory(engine: TransitionEngine, grammar: CompiledGrammar, action_ids: Sequence[str]) -> dict[str, Any]:
+    """Trajectoire complète au format compact sans duplication.
+
+    `states[i]` est l'état avant l'étape i+1 (donc `next_state` de l'étape i = `state` de l'étape i+1) ;
+    chaque étape référence ses états par indice.
+    """
+    state = engine.initial_state(grammar)
+    states = [engine.describe(state)]
+    steps = []
+    for i, aid in enumerate(action_ids):
+        focus = engine.focus(state)
+        allowed, forbidden = engine.available_actions_and_forbidden(state)
+        chosen = next((a for a in allowed if a.id == aid), None)
+        if chosen is None or focus is None:
+            raise TransitionError(f"étape {i + 1} : action « {aid} » indisponible")
+        desc = states[-1]
+        steps.append({
+            "step": i + 1, "state": i, "next_state": i + 1,
+            "context": {"focus": desc["focus"], "bindings": desc["bindings"], "constraints": desc["constraints"],
+                        "candidate_limit": engine.context.limit,
+                        "forbidden": [{"id": a.id, "reason": r} for a, r in forbidden[:50]]},
+            "available_actions": [a.to_dict() for a in allowed],
+            "selected_action": chosen.id,
+        })
+        state = engine.transition(state, chosen)
+        states.append(engine.describe(state))
+    return {"states": states, "steps": steps}

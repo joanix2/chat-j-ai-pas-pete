@@ -1,0 +1,38 @@
+# Algèbre relationnelle contextuelle (DSL SQL-like) : tables, colonnes, comparateurs et valeurs viennent du schéma
+@start Query
+@drop "(" ")" "," "*" "SCAN" "JOIN" "FILTER" "PROJECT" "DISTINCT" "SORT" "LIMIT" "GROUP" "AND" "OR" "NOT" "BETWEEN" "IN"
+@collapse Query Body Source Pred
+
+Query  ::= Body
+
+Body   ::= Proj(s) [4]
+         | "DISTINCT" "(" Proj(s) ")"                                                                    [1] -> Distinct
+         | Sorted(s) [1]
+         | "LIMIT" "(" Sorted(s) "," @operators.limits ")"                                               [1] -> Limit
+         | "GROUP" "(" Source(s) "," @relational.columns(s) "," Agg(s) ")"                              [2] -> Group
+
+Proj(?s)   ::= "PROJECT" "(" Source(s) "," Cols(s) ")" -> Project
+Sorted(?s) ::= "SORT" "(" Proj(s) "," @relational.columns(s) "," @operators.directions ")" -> Sort
+
+Source(?s) ::= Rel(s) [4]
+             | "FILTER" "(" Source(s) "," Pred(s) ")" [2] -> Filter
+
+Rel(?s) ::= "SCAN" "(" @schema.tables as t ")" @relational.scan(t) as s [3] -> Scan
+          | "JOIN" "(" Rel(s1) "," "SCAN" "(" @relational.neighbors(s1) as t2 ")" "," @relational.join_on(s1, t2) as on ")" @relational.join(s1, on) as s [1] -> Join
+
+Cols(s) ::= @relational.columns(s) as c1 -> Columns
+          | @relational.columns(s) as c1 "," @relational.columns(s) as c2 where differs(c1) -> Columns
+          | @relational.columns(s) as c1 "," @relational.columns(s) as c2 where differs(c1) "," @relational.columns(s) as c3 where differs(c1, c2) -> Columns
+
+Pred(s) ::= Cmp(s) [10]
+          | "AND" "(" Pred(s) "," Pred(s) ")" [1] -> And
+          | "OR" "(" Pred(s) "," Pred(s) ")" [1] -> Or
+          | "NOT" "(" Pred(s) ")" [1] -> Not
+
+Cmp(s) ::= @operators.binary(type(a)) as op "(" @relational.columns(s) as a "," @database.values(a) ")" [6] -> Compare
+         | @operators.unary(type(a)) as op "(" @relational.columns(s) as a ")" [1] -> NullTest
+         | "BETWEEN" "(" @relational.orderable_columns(s) as a "," @database.values(a) as lo "," @database.values(a) as hi where at_least(lo) ")" [1] -> Between
+         | "IN" "(" @relational.columns(s) as a "," @database.values(a) as v1 "," @database.values(a) as v2 where differs(v1) ")" [1] -> InList
+
+Agg(s) ::= "COUNT" "(" "*" ")" [1] -> CountAll
+         | @operators.aggregates(type(c)) as f "(" @relational.columns(s) as c ")" [3] -> Aggregate

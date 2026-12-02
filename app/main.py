@@ -7,15 +7,15 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .api import generation, grammar, transition
+from .api import data, decision, generation, grammar, nlp, schema, store, transition
 
 BASE_DIR = Path(__file__).resolve().parent
 
-app = FastAPI(title="Grammar Playground", version="0.1.0",
-              description="Éditeur de grammaires, réseaux de transition et génération procédurale d'AST")
-app.include_router(grammar.router)
-app.include_router(transition.router)
-app.include_router(generation.router)
+app = FastAPI(title="Neuro-Symbolic Grammar Playground", version="0.3.0",
+              description="Grammaires, réseau de transition, NLP local, fournisseurs d'entrée dynamiques "
+                          "et modèles de décision interchangeables")
+for r in (grammar, schema, data, nlp, generation, transition, store, decision):
+    app.include_router(r.router)
 app.mount("/static", StaticFiles(directory=BASE_DIR / "static"), name="static")
 
 templates = Jinja2Templates(directory=BASE_DIR / "templates")

@@ -32,10 +32,12 @@ class ProviderRegistry:
 
 def default_registry() -> ProviderRegistry:
     """Registre standard : les fournisseurs relationnels sont une extension, pas le noyau."""
+    from .input import register_input
     from .relational import register_relational
 
     registry = ProviderRegistry()
     register_relational(registry)
+    register_input(registry)
     return registry
 
 

@@ -246,7 +246,10 @@ class _Builder:
     def _arg(self, a: Tree, offset: int, rule: str) -> Arg:
         kind = a.data
         if kind == "var_arg":
-            return Arg("var", str(a.children[0]))
+            name = str(a.children[0])
+            if len(name) > 1 and name.isupper():  # constante de type : @input.values(INTEGER)
+                return Arg("lit", name)
+            return Arg("var", name)
         if kind == "attr_arg":
             return Arg("var", str(a.children[0]), str(a.children[1]))
         if kind == "fn_arg":
