@@ -152,3 +152,73 @@ def test_engine_defaults_reach_the_decision_model():
     o = engine_options("rules_reader_liquid", {"checkpoint": "x.pt"})
     assert o["engine_params"] == {"rules_weight": 1.0, "checkpoint": "x.pt"}
     assert engine_options("rules_reader_liquid", {"rules_weight": 0.5})["engine_params"]["rules_weight"] == 0.5
+
+
+def test_column_profiles_and_numeric_plausibility(tmp_path):
+    from app.db.profiles import column_profiles, plausible
+    p = tmp_path / "p.sqlite"
+    con = sqlite3.connect(p)
+    con.executescript("""
+        CREATE TABLE concert (concert_ID int PRIMARY KEY, Year text, Theme text);
+        INSERT INTO concert VALUES (1, '2014', 'Free'), (2, '2015', 'Bleeding'), (6, '2014', 'Wide');
+    """)
+    con.close()
+    s = import_sqlite(p, "p")
+    prof = column_profiles(p, s)
+    assert prof["concert.Year"]["numeric_text"] and prof["concert.Year"]["min"] == 2014
+    assert "concert.Theme" not in prof
+    assert not plausible(2014, prof["concert.concert_ID"]) and plausible(2015, prof["concert.Year"])
+
+
+def test_short_value_needs_same_case(tiny_db):
+    from app.services import pipeline
+    schema = import_sqlite(tiny_db, "tiny")
+    vals = {"stadium.Name": ["ARE", "CV"]}
+    a = pipeline().analyze("What stadiums are there?", NLPConfig(language="en"), schema, vals)
+    assert not [c for c in a.context["candidates"] if c["raw_text"] == "are" and c["type"] in ("ENTITY", "TEXT")]
+    a = pipeline().analyze("Show the stadium CV", NLPConfig(language="en"), schema, vals)
+    assert [c for c in a.context["candidates"] if c["raw_text"] == "CV"]
+
+
+def _static_ok() -> bool:
+    try:
+        from app.core.decision.liquidnet import static_embeddings
+        static_embeddings()
+        return True
+    except Exception:  # noqa: BLE001 - modèle absent du cache local
+        return False
+
+
+@pytest.mark.skipif(not _static_ok(), reason="embeddings statiques absents du cache local")
+def test_liquidnet_schema_conditioning_and_roundtrip(tiny_db, tmp_path):
+    import numpy as np
+    import torch
+    from app.core.decision.liquidnet import (LiquidBundle, LiquidDecisionNet, option_inputs, question_inputs,
+                                             schema_inputs, static_embeddings)
+    from app.core.decision.reader import SYM_DIM, Calibration
+    from app.db.profiles import column_profiles
+    emb = static_embeddings()
+    schema = import_sqlite(tiny_db, "tiny")
+    s = schema_inputs(schema, column_profiles(tiny_db, schema), emb)
+    assert s["names"].shape == (8, emb.dim) and {"stadium", "concert.Year"} <= set(s["index"])
+    links = [{"start": 9, "end": 17, "type": "ATTRIBUTE", "target": "stadium.Capacity", "preferred": True}]
+    q = question_inputs("Show the capacity of stadiums", links, s["index"], emb)
+    assert (q["node"] >= 0).sum() == 1
+    o = option_inputs([{"kind": "attribute", "target": "stadium.Name", "label": "Name"},
+                       {"kind": "attribute", "target": "stadium.Capacity", "label": "Capacity"}], s["index"], {}, emb)
+    torch.manual_seed(0)
+    net = LiquidDecisionNet(emb.dim, SYM_DIM, 0, 16).eval()
+    with torch.no_grad():
+        torch.nn.init.normal_(net.film.weight, std=0.5)  # conditionnement actif
+        sym = torch.zeros(2, SYM_DIM)
+        nodes, g = net.encode_schema(s)
+        z1 = net.score(net.encode_question(q, nodes, g), nodes, o, sym)
+        g2 = g + 1.0  # autre schéma -> autre dynamique pour la même question
+        z2 = net.score(net.encode_question(q, nodes, g2), nodes, o, sym)
+    assert not torch.allclose(z1, z2)
+    path = tmp_path / "ln.pt"
+    LiquidBundle(net, {}, Calibration(), {"emb_dim": emb.dim, "sym_dim": SYM_DIM, "d": 16}).save(path)
+    back = LiquidBundle.load(path)
+    with torch.no_grad():
+        z3 = back.net.score(back.net.encode_question(q, *back.net.encode_schema(s)), back.net.encode_schema(s)[0], o, sym)
+    assert np.allclose(z1.numpy(), z3.numpy(), atol=1e-5)

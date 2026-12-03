@@ -383,7 +383,8 @@ def check_semantics(rel: Rel, schema: Schema) -> list[Issue]:
         if ent is None or attr is None:
             issue("UNKNOWN_COLUMN", f"colonne inconnue {c.qualified}")
             return
-        if attr.type != c.type:
+        # une colonne texte ne contenant que des nombres (profil de la base) se compare comme un nombre
+        if attr.type != c.type and not (attr.type == "TEXT" and c.type in ("INTEGER", "FLOAT")):
             issue("TYPE_MISMATCH", f"{c.qualified} : type {c.type} déclaré, {attr.type} dans le schéma")
         if c.table not in scope_tables:
             issue("OUT_OF_SCOPE", f"{c.qualified} : table absente de la relation")

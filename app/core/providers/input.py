@@ -12,6 +12,7 @@ forme d'origine.
 from __future__ import annotations
 
 import re
+from dataclasses import replace
 from typing import Any, Sequence
 
 from .base import Candidate, ProviderContext, ProviderError, ref_name
@@ -316,8 +317,17 @@ def _comparable_columns(ctx: ProviderContext, args: Sequence[Any]) -> list[Candi
     """Colonnes d'une relation pour lesquelles la question contient une valeur compatible (masquage exact)."""
     from ..constraints import compatible
 
-    return [col for col in _rel_columns(ctx, args)
-            if any(compatible(v, [col]) is None for v in _values(ctx, [col.type]))]
+    profiles = ctx.source("input").get("column_profiles") or {}
+    out = []
+    for col in _rel_columns(ctx, args):
+        prof = profiles.get(col.metadata["qualified"])
+        if prof is not None:
+            # plage lue dans la base ; une colonne texte qui ne contient que des nombres (années) se compare à un nombre
+            col = replace(col, type="INTEGER" if prof["numeric_text"] else col.type,
+                          metadata={**col.metadata, "profile": prof})
+        if any(compatible(v, [col]) is None for v in _values(ctx, [col.type])):
+            out.append(col)
+    return out
 
 
 def _temporal_columns(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:

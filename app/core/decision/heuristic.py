@@ -34,6 +34,9 @@ PROVIDER_INPUT_TYPES: dict[str, tuple[str, ...]] = {
 FILTER_VALUE_TYPES = ("INTEGER", "DECIMAL", "MONEY", "PERCENT", "QUANTITY", "DURATION", "DATE", "DATE_RANGE", "TIME",
                       "BOOLEAN", "ENTITY", "TEXT")
 _GROUPING = re.compile(r"\b(par|chaque|each|every|per|by)\b", re.I)
+# « for each singer name », « for different number of cylinders », « per year » : regroupement sur ce qui suit
+_GROUP_CUE = re.compile(r"\b(?:for\s+(?:each|every|different|all\s+different)|each|every|per|pour\s+chaque|chaque|par)"
+                        r"\s+(?:(?:of\s+)?the\s+)?", re.I)
 _DISJUNCTION = re.compile(r"\b(ou|or)\b", re.I)
 # étiquette d'entité nommée -> types sémantiques d'attribut (« Martin » (PER) -> nom de personne)
 ENTITY_SEMANTICS = {"PER": ("PERSON", "NAME"), "LOC": ("CITY", "COUNTRY", "LOCATION", "ADDRESS"),
@@ -85,8 +88,9 @@ class HeuristicDecisionModel(DecisionModel):
                                   and c["type"] == "ENTITY" and not c["metadata"].get("attribute")} - {None},
                 "disjunction": bool(_DISJUNCTION.search(ctx.get("working") or ctx.get("question") or "")),
                 "grouping": bool(_GROUPING.search(ctx.get("working") or ctx.get("question") or "")),
+                "group_target": _group_targets(cands, ctx.get("working") or ctx.get("question") or ""),
                 "distinct": bool(_DISTINCT.search(ctx.get("working") or ctx.get("question") or "")),
-                "n_projected": _projected_mentions(cands),
+                "n_projected": _projected_mentions(cands, ctx.get("working") or ctx.get("question") or ""),
                 "n_projected_aggs": _projected_aggregates(cands, ctx.get("working") or ctx.get("question") or ""),
                 "needed_joins": _needed_joins(state, ctx)}
 
@@ -110,6 +114,8 @@ class HeuristicDecisionModel(DecisionModel):
                 out.append(("période détectée", s))
             if low in ("aggregate", "summary") and facts["aggs"]:
                 out.append(("agrégation détectée", s))
+            if low == "summary" and facts["group_target"]:
+                out.append(("« pour chaque X » : agrégat par groupe, pas global", 1 / (s * s)))
             if facts["aggs"] == {"COUNT"} and low in ("countall", "aggregate"):
                 # « combien de commandes » : on compte des lignes, pas les valeurs d'une colonne non nommée
                 out.append(("comptage de lignes", s) if low == "countall" else ("aucune colonne à agréger", 1 / s))
@@ -124,6 +130,8 @@ class HeuristicDecisionModel(DecisionModel):
             if low == "group":
                 out.append(("regroupement demandé (« par », « chaque »)", s) if facts["grouping"]
                            else ("aucun mot de regroupement", 0.2))
+                if facts["group_target"]:
+                    out.append(("« pour chaque » suivi d'un attribut ou d'une entité nommée", s * s))
             if low == "filter" and facts["n_filters"]:
                 out.append(("valeur ou période à filtrer", s))
             if low == "and":
@@ -165,6 +173,8 @@ class HeuristicDecisionModel(DecisionModel):
                             s if md.get("preferred") else 0.5))
             if c.kind == "attribute" and md.get("table") in facts["tables"]:
                 out.append(("attribut d'une table nommée dans la question", s * s))
+            if c.kind == "attribute" and md.get("qualified") in facts["group_target"]:
+                out.append(("attribut qui suit « pour chaque » (clé de regroupement)", s))
             return out
         if c.kind == "table" and c.name in facts["tables"]:
             out.append(("table mentionnée", s))
@@ -189,6 +199,10 @@ class HeuristicDecisionModel(DecisionModel):
                 out.append(("attribut de l'entité reconnue", s))
             if (md.get("primary_key") or md.get("foreign_key")) and q not in facts["attributes"]:
                 out.append(("clé technique non mentionnée", 0.3))
+            prof = md.get("profile")
+            if prof and any(isinstance(v, (int, float)) and not isinstance(v, bool) and prof["min"] <= v <= prof["max"]
+                            for v in facts["values"]):
+                out.append(("valeur de la question dans la plage de la colonne (contenu de la base)", 1.5))
         elif c.kind in ("comparator", "operator") and c.name in facts["ops"]:
             out.append(("opérateur mentionné", s))
         elif c.kind == "aggregate" and c.name in facts["aggs"]:
@@ -237,15 +251,38 @@ def _effective_label(state: State, prod: Any) -> str:
     return ""
 
 
-def _projected_mentions(cands: list[dict[str, Any]]) -> int:
-    """Attributs nommés avant la première entité (« les identifiants des commandes ») : colonnes à afficher.
+def _group_targets(cands: list[dict[str, Any]], text: str) -> set[str]:
+    """Attributs ou entités nommés juste après un mot de regroupement (« each student id ») : `Table.col` ou `Table`."""
+    ends = [m.end() for m in _GROUP_CUE.finditer(text)]
+    out = set()
+    for c in cands:
+        if c.get("preferred") and c["type"] in ("ATTRIBUTE", "TABLE") and any(0 <= c["start"] - e <= 1 for e in ends):
+            md = c["metadata"]
+            out.add(md.get("qualified") or md.get("table") or c["raw_text"])
+    return out
+
+
+_VALUE_TYPES = ("TEXT", "ENTITY", "INTEGER", "DECIMAL", "MONEY", "QUANTITY", "PERCENT", "DATE", "DATE_RANGE")
+_BEFORE_VALUE = re.compile(r"^\s*(?:named|called|is|are|was|of|equals?(?: to)?|=|:)?\s*[\"'“«]?\s*$", re.I)
+
+
+def _projected_mentions(cands: list[dict[str, Any]], text: str = "") -> int:
+    """Attributs nommés avant la première entité (« les identifiants des commandes ») : colonnes à afficher. Sans
+    entité nommée, le repère est la première valeur (« the template type code for template type description
+    'Book' »). Un attribut collé à une valeur (« abbreviation 'UAL' ») est une condition, pas une colonne affichée.
     Plusieurs liens sur un même fragment comptent pour un."""
-    starts = [c["start"] for c in cands if c.get("preferred") and c["type"] == "TABLE"]
-    if not starts:
+    pref = [c for c in cands if c.get("preferred")]
+    tables = [c["start"] for c in pref if c["type"] == "TABLE"]
+    values = [c["start"] for c in pref if c["type"] in _VALUE_TYPES]
+    if not tables and not values:
         return 0
-    first = min(starts)
-    return len({(c["start"], c["end"]) for c in cands if c.get("preferred") and c["type"] == "ATTRIBUTE"
-                and c["end"] <= first})
+    first = min(tables) if tables else min(values)
+
+    def filters(c: dict[str, Any]) -> bool:
+        return any(0 <= v - c["end"] <= 14 and _BEFORE_VALUE.match(text[c["end"]:v]) for v in values)
+
+    return len({(c["start"], c["end"]) for c in pref if c["type"] == "ATTRIBUTE" and c["end"] <= first
+                and not (text and filters(c))})
 
 
 _COORDINATED = re.compile(r"(?:\band|,)\s+(?:\w+\s+){0,2}$", re.I)

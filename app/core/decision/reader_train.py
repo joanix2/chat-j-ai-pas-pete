@@ -125,6 +125,7 @@ def collect_spider(examples: list[dict[str, Any]], grammar_text: str, budget: in
     from ...benchmarks import reference as REF
     from ...benchmarks.runner import RunConfig, Runner
     from ...core.pipeline import _compiled
+    from .liquidnet import option_key, question_links
     from ..nlp.models import NLPConfig
 
     runner = Runner(RunConfig.from_dict({"engine": "heuristic", "official_report": False}))
@@ -157,12 +158,14 @@ def collect_spider(examples: list[dict[str, Any]], grammar_text: str, budget: in
                         continue
                     feat = StepFeatures(ctx)
                     steps = [{"texts": [option_text(s.state, a) for a in s.actions],
+                              "keys": [option_key(s.state, a) for a in s.actions],
                               "sym": feat(s.state, s.actions), "good": s.good} for s in res.decisions()]
                     stats["labelled"] += 1
                     stats["decisions"] += len(steps)
                     stats["by_source"]["spider"] += 1
+                    # `db_id` et liens de la question : entrées du réseau liquide conditionné par le schéma
                     out.append({"group": ex["group"], "source": "spider", "question": question_text(ctx),
-                                "steps": steps})
+                                "db_id": db_id, "links": question_links(ctx), "steps": steps})
             finally:
                 env.database.dispose()
     stats["by_source"] = dict(stats["by_source"])

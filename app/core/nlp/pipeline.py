@@ -30,6 +30,26 @@ SUPPORTED = tuple(SPACY_MODELS)
 _LOCK = threading.RLock()
 
 
+_LINKERS: dict[tuple[int, int, bool], tuple[Any, Any, SchemaLinker]] = {}
+_LINKERS_LOCK = threading.Lock()
+
+
+def _shared_linker(schema: Schema, values: Any, use_descriptions: bool) -> SchemaLinker:
+    """Un lieur par (schéma, valeurs) : son index des valeurs (des milliers d'entrées sur une vraie base) n'est
+    construit qu'une fois. Clé par identité des objets, conservés pour qu'un identifiant ne soit pas réutilisé ;
+    un schéma modifié est un nouvel objet."""
+    key = (id(schema), id(values), use_descriptions)
+    with _LINKERS_LOCK:
+        hit = _LINKERS.get(key)
+        if hit is not None and hit[0] is schema and hit[1] is values:
+            return hit[2]
+        linker = SchemaLinker(schema, values, use_descriptions=use_descriptions)
+        if len(_LINKERS) >= 16:
+            _LINKERS.pop(next(iter(_LINKERS)))
+        _LINKERS[key] = (schema, values, linker)
+        return linker
+
+
 @lru_cache(maxsize=4)
 def load_spacy(lang: str):
     """Charge le modèle spaCy ; sans modèle installé, repli sur un tokeniseur vide (None signale l'absence)."""
@@ -206,7 +226,7 @@ class NLPPipeline:
     def _linker(self, st: _State) -> SchemaLinker | None:
         if st.linker is None and st.schema is not None:
             params = st.config.step("concept_identification").params
-            st.linker = SchemaLinker(st.schema, st.values, use_descriptions=bool(params.get("use_descriptions", False)))
+            st.linker = _shared_linker(st.schema, st.values, bool(params.get("use_descriptions", False)))
         return st.linker
 
     def _correct(self, st: _State) -> dict[str, Any]:

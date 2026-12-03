@@ -56,3 +56,12 @@ Chaque décision indique son motif et ce qui la remettrait en cause.
     de choix les classe. Le graphe garantit la validité, la tête ne fait que trancher. Moteurs `reader_liquid` et
     `reader_camembert`. Les moteurs à LLM génératif (`llm`, `llm_beam`, `llm_sql*`) restent comme **contrôles et
     baselines** de comparaison (« 7B sans moteur symbolique »), pas comme cible produit.
+
+11. **Réseau liquide conditionné par le schéma (2026-12-03).** Le lecteur gelé lisait la question sans le schéma
+    (tête à 28,5 %, ~270 ms). Nouveau modèle `liquidnet` : un **méta-réseau** lit le diagramme UML une fois par base
+    (encodeur de graphe sur tables, colonnes, types, clés, associations, profil du contenu ; lecture des nœuds par
+    mots statiques ou par l'encodeur gelé LFM2.5, quelques secondes au plus) et règle la dynamique d'une **cellule
+    CfC** (modulation FiLM de l'entrée et des constantes de temps). Seule la question entre dans la cellule, sous forme
+    de mots statiques et de liens symboliques déjà calculés ; les options sont les nœuds du schéma ou les productions
+    de la grammaire. La latence par question ne dépend que de la petite cellule. *Remise en cause* : si l'ablation
+    sans conditionnement par le schéma fait aussi bien, le gain ne vient pas de l'UML.

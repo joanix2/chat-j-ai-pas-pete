@@ -147,7 +147,10 @@ machine : à comparer entre elles avec prudence (voir la re-mesure au repos plus
   exprimable par la grammaire, elle fait 70,4 % contre 41,6 % : l'écart ne vient pas seulement de la couverture.
   Elle reste **suspecte de contamination** (Spider est très probablement dans les données de qwen2.5-coder) ; les
   modèles généralistes de même taille ou plus petits font 9 à 33 %.
-- Le décodage contraint par le schéma ne gagne rien ici (57,9 % contre 60,3 %).
+- Le décodage contraint par le schéma ne gagne rien ici (57,9 % contre 60,3 %). Les deux latences ne sont **pas comparables** : à
+  sortie de même longueur (~250 jetons lus et écrits par question, dont ~220 d'invite), l'écart 5,5 s / 2,5 s vient
+  de la charge machine (`llm_sql` a tourné en même temps que les runs H1 / H2 et l'oracle d'entraînement), pas du
+  décodage contraint.
 - **Résultat négatif** : un LLM généraliste qui choisit les transitions du graphe (9 à 11 %) fait à peine mieux que
   le tirage au hasard (8,9 %), et 2,5 fois moins bien que les règles, pour 10 à 13 s par question.
 - **Résultat négatif** : les embeddings seuls choisissent presque toujours `SELECT *` (la transition dont la
@@ -235,3 +238,85 @@ par défaut `rules_weight` du moteur était filtrée par `engine_options` ; corr
 *Re-mesure de latence machine au repos* (sous-échantillon 1/5, 207 questions, `rest-s5-*`) : règles p50 39 ms,
 p95 95 ms, p99 230 ms ; tête seule p50 272 ms, p95 643 ms, p99 842 ms. La tête ne tient pas la cible de 200 ms
 dans sa forme actuelle (encodeur rappelé à chaque décision).
+
+## H4 — liaison des valeurs par le contenu de la base — `h4-dev-heuristic` (2026-12-03)
+
+*Diagnostic* (`rest-dev-heuristic`, sous-ensemble exprimable `current`, 262 échecs) : erreurs `select` 141,
+`tables` 73, `where_columns` 32. Une part importante vient de la liaison valeur → colonne : « Kabul » non reconnu
+(seules 200 valeurs par colonne étaient lues ; world_1 a 4 079 villes), « are » lu comme le code pays `ARE`, codes
+courts (« CV », « PP ») ignorés, `concert_ID = 2014` ou `Teacher_ID = 32` choisis faute de vérifier que le nombre
+est plausible, années stockées en texte inaccessibles aux nombres.
+
+*Modifications* (aucune connaissance du domaine, seulement le contenu de la base) :
+- index de toutes les valeurs textuelles distinctes (jusqu'à 5 000 par colonne) ; un mot de 3 lettres ou moins,
+  ou un mot vide, ne vaut valeur qu'à casse égale (« USA », « CV » oui ; « are » non) ;
+- profil des colonnes (`app/db/profiles.py`) : plage min / max des colonnes numériques et des colonnes texte qui ne
+  contiennent que des nombres ; une valeur hors de la plage élargie de son étendue est incompatible (contrainte
+  dure) ; une valeur dans la plage réelle est favorisée ; une colonne texte numérique se compare à un nombre ;
+- le lieur (index des valeurs, vocabulaire de correction) est construit une fois par base, plus à chaque question.
+
+*Mise au point* sur 5 bases (world_1, cre_Doc_Template_Mgt, tvshow, concert_singer, course_teach) : 86 → 104 / 341,
+aucune perte. Puis mesure complète.
+
+| Run | EX officielle | EM | `answered` : nombre / précision | Latence p50 / p95 / p99 |
+|---|---|---|---|---|
+| `rest-dev-heuristic` (H1 + H2 + H3) | 29,3 % | 16,3 % | 255 / 63,1 % | 38 / 80 / 176 ms |
+| `h4-dev-heuristic` | **31,5 %** | 17,9 % | 268 / **65,7 %** | 36 / 80 / 219 ms |
+
+25 gagnés, 2 perdus (justes avant par coïncidence : un `COUNT` sans `GROUP BY`, une jointure sans `HAVING`). Hors
+des 5 bases de mise au point, le gain est de 7 exemples : l'effet est concentré sur les bases riches en valeurs
+textuelles. Latence mesurée pendant qu'une mesure d'oracle tournait.
+
+## H5 — colonnes affichées et « pour chaque X » — `h5-dev-heuristic` (2026-12-03)
+
+*Diagnostic* (`h4-dev-heuristic`, tiers exprimables) : 184 erreurs `select`, dont 69 `SELECT *` (la colonne
+demandée est reconnue mais pas comptée comme affichée) et 69 avec une colonne de moins que le gold (souvent un
+regroupement manqué : « for each singer name, what is the total sales »).
+
+*Modifications* (`heuristic.py`) :
+- une colonne est « affichée » si elle est nommée avant la première table ; **sans table nommée**, le repère devient
+  la première valeur (« What is the template type code for template type description "Book" ») ;
+- un attribut collé à une valeur (« abbreviation 'UAL' », « series named "Sky Radio" ») est une condition, pas une
+  colonne affichée ;
+- un attribut ou une table nommés juste après « for each / each / every / per / for different » rendent le
+  regroupement très probable et l'agrégat global improbable ; cet attribut est favorisé comme clé.
+
+Mise au point sur 8 bases, puis mesure complète : **33,0 %** (+15, aucune perte), `answered` 284 / 66,9 %,
+latence p50 37 ms.
+
+## H6 — formes courtes des noms de colonnes — `h6-dev-heuristic` (2026-12-03)
+
+*Diagnostic* : 57 `SELECT *` restants ; la colonne n'est pas reconnue sous la forme employée par la question
+(« description » pour `section_description`, « emails » pour `email_address`, « pixel aspect ratio » pour
+`Pixel_aspect_ratio_PAR`, « names of cartoons » quand la table n'a pas de colonne de nom).
+
+*Modification* : à l'import SQLite (`short_aliases`), alias générés depuis le seul nom de colonne : préfixe qui
+répète le nom de la table retiré, sigle final formé des initiales retiré, suffixe générique (« address ») retiré ;
+pour une table sans colonne « name », alias « name » sur la première colonne texte non clé.
+
+Mise au point sur 4 bases, puis mesure complète : **34,4 %** (19 gagnés, 4 perdus), EM 19,8 %, `answered`
+306 / 67,0 %, latence p50 35 ms, p95 82 ms. Pertes : formes courtes ambiguës (« descriptions » lu comme
+`Document_Description` au lieu de `Template_Type_Description` dans une coordination elliptique ; « type of pets »).
+
+### Bilan de la journée (même protocole, Spider dev complet, heuristique seule)
+
+| Étape | EX officielle | `answered` : nombre / précision | Latence p50 |
+|---|---|---|---|
+| Grammaire d'origine | 22,9 % | 220 / 56,8 % | 37 ms |
+| + H1 tri / limite | 26,7 % | 258 / 58,9 % | — |
+| + H2 / H3 colonnes multiples, classement de groupes | 29,3 % | 255 / 63,1 % | 38 ms |
+| + H4 valeurs liées par le contenu de la base | 31,5 % | 268 / 65,7 % | 36 ms |
+| + H5 colonnes affichées, « pour chaque » | 33,0 % | 284 / 66,9 % | 37 ms |
+| + H6 formes courtes des colonnes | **34,4 %** | 306 / 67,0 % | 35 ms |
+
+Toutes les modifications sont générales (aucun mot propre à une base) ; chacune a été mise au point sur quelques
+bases de dev puis mesurée sur les 20. Le risque de sur-ajustement à Spider dev est réel à force d'itérations : la
+vérification finale se fera sur le split test et sur Spider-CG / Dr.Spider.
+
+## Plafond du graphe après H1–H3 — `h23-dev-heuristic-oracle`
+
+Même protocole que `v1-dev-heuristic-oracle`, code de `h23b` (avant H4) : dénotation gold atteignable pour
+**39,3 %** des exemples (406 ; 543 non atteignables, 85 hors budget), contre 31,1 % avec la grammaire d'origine.
+EX de l'heuristique quand c'est atteignable : 69,7 % ; transition accuracy 93,6 %. Un modèle de décision parfait
+resterait sous 40 % avec cette grammaire : l'expressivité (sous-requêtes, HAVING, opérations ensemblistes) reste le
+premier plafond.

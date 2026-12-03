@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any, Callable, Sequence
 
+from ..db.profiles import plausible
 from .providers.base import Candidate
 
 Constraint = Callable[[Candidate, Sequence[Any]], str | None]
@@ -92,6 +93,9 @@ def compatible(candidate: Candidate, args: Sequence[Any]) -> str | None:
         sem = om.get("semantic_type")
         if md.get("attribute") and om.get("qualified") and md["attribute"] != om["qualified"]:
             return f"« {candidate.name} » est une valeur de {md['attribute']}, pas de {om['qualified']}"
+        if om.get("profile") and not plausible(md.get("value"), om["profile"]):
+            p = om["profile"]
+            return f"{md.get('value')} est hors de la plage de {om.get('qualified')} ({p['min']} à {p['max']})"
         if md.get("input_type") == "MONEY" and sem not in (None, "MONEY"):
             return f"un montant ne se compare pas à un attribut {sem}"
         if md.get("input_type") == "QUANTITY" and sem not in (None, "QUANTITY"):

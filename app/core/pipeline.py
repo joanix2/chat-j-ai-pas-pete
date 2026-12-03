@@ -65,6 +65,7 @@ class Environment:
     database: Any | None = None
     db_path: Path | None = None
     values: dict[str, list[Any]] | None = None  # valeurs textuelles connues (liaison « Paris -> lieux.nom »)
+    profiles: dict[str, dict[str, Any]] | None = None  # plages des colonnes numériques (app.db.profiles)
 
 
 @dataclass
@@ -493,7 +494,10 @@ class QuestionPipeline:
         self.nlp = nlp
 
     def analyze(self, question: str, env: Environment, config: NLPConfig | None) -> Any:
-        return self.nlp.analyze(question, config, env.schema, env.values)
+        a = self.nlp.analyze(question, config, env.schema, env.values)
+        if env.profiles:
+            a.context["column_profiles"] = env.profiles
+        return a
 
     def answer(self, question: str, env: Environment, opts: PipelineOptions) -> dict[str, Any]:
         t0 = time.perf_counter()

@@ -357,9 +357,12 @@ def compile_and_run(ast: dict[str, Any] | None, schema: Schema, execute: bool = 
 def environment(schema: Schema):
     from .core.pipeline import Environment
 
+    from .db.profiles import column_profiles
+
     db = database_for(schema)
     return Environment(schema=schema, database=db, db_path=db.path if db is not None else None,
-                       values=_db_values(schema))
+                       values=_db_values(schema),
+                       profiles=column_profiles(db.path, schema) if db is not None else None)
 
 
 def semantic_searcher(encoder: str = "none", model: str | None = None):

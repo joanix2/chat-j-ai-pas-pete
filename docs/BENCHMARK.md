@@ -49,6 +49,7 @@ il renvoie un score par transition (`app/core/decision/scoring.py:TransitionScor
 | `random` | contrôle | tirage uniforme parmi les transitions autorisées (borne basse) |
 | `embedding` | neuronal | cosinus question / description de la transition (encodeur préentraîné) |
 | `reader_liquid`, `reader_camembert` | **décision (cible)** | encodeur gelé + tête de choix sur les transitions autorisées, sans décodeur |
+| `liquidnet`, `rules_liquidnet` | **décision (cible)** | réseau liquide (CfC) réglé par un méta-réseau qui lit le schéma UML une fois par base ; la question seule entre dans la cellule (`core/decision/liquidnet.py`) |
 | `llm` | contrôle | LLM génératif local GGUF, logits lus sur les lettres des options autorisées (masquage), débiaisage par permutation |
 | `beam`, `llm_beam` | recherche | beam search sur le graphe, scores heuristiques ou LLM |
 | `energy` | neuronal | énergie inspirée de JEPA : simulation gloutonne de l'état final, couverture + distance sémantique |

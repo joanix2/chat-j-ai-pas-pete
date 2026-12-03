@@ -8,7 +8,7 @@ from .models import DecisionModel, ManualDecisionModel, RandomDecisionModel, Wei
 from .backbones import READERS
 
 SCORERS = ("embedding", "llm", "energy", "hybrid")
-MODEL_NAMES = ("random", "weighted", "heuristic", *READERS, "manual", "neural", *SCORERS)
+MODEL_NAMES = ("random", "weighted", "heuristic", *READERS, "liquidnet", "manual", "neural", *SCORERS)
 
 MODEL_INFO: dict[str, dict[str, Any]] = {
     "random": {"label": "RandomDecisionModel", "conditioned": False,
@@ -23,6 +23,10 @@ MODEL_INFO: dict[str, dict[str, Any]] = {
     "camembert": {"label": "CamemBERTReaderDecisionModel", "conditioned": True,
                   "description": "Lecteur français CamemBERT gelé + tête apprise sur les actions autorisées ; "
                                  "supervision par programmes attendus, calibration et abstention."},
+    "liquidnet": {"label": "LiquidNetDecisionModel", "conditioned": True,
+                  "description": "Réseau liquide (CfC) dont la dynamique est réglée par le schéma UML (encodeur de "
+                                 "graphe + FiLM) ; reçoit la question (mots statiques + liens symboliques) et choisit "
+                                 "parmi les actions autorisées. Calibré, avec abstention."},
     "manual": {"label": "ManualDecisionModel", "conditioned": False,
                "description": "Suite d'identifiants d'actions fournie par l'utilisateur (construction manuelle)."},
     "embedding": {"label": "EmbeddingScorer", "conditioned": True,
@@ -55,9 +59,13 @@ def build_factory(name: str, weights: dict[str, float] | None = None, input_cont
         return lambda seed: HeuristicDecisionModel(input_context, seed=seed, greedy=greedy)
     if name == "manual":
         return lambda seed: ManualDecisionModel(choices)
-    if name in READERS:
-        from . import reader
-        build = reader.factory(input_context, greedy, profile=name, checkpoint=(params or {}).get("checkpoint"))
+    if name in READERS or name == "liquidnet":
+        if name == "liquidnet":
+            from . import liquidnet
+            build = liquidnet.factory(input_context, greedy, checkpoint=(params or {}).get("checkpoint"))
+        else:
+            from . import reader
+            build = reader.factory(input_context, greedy, profile=name, checkpoint=(params or {}).get("checkpoint"))
         w_rules = float((params or {}).get("rules_weight", 0) or 0)
         if w_rules > 0:  # combinaison règles + lecteur (produit pondéré des distributions)
             from .models import ProductDecisionModel
@@ -136,5 +144,10 @@ def describe_models() -> list[dict[str, Any]]:
             from .reader import available
 
             info["available"], info["reason"] = available(name)
+        elif name == "liquidnet":
+            from ...config import settings
+
+            ok = (settings.models_dir / "liquidnet_spider.pt").is_file()
+            info["available"], info["reason"] = ok, None if ok else "aucun modèle liquidnet entraîné"
         out.append(info)
     return out

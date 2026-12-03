@@ -96,14 +96,20 @@ class SchemaLinker:
                 self._add_value(q, v)
 
     def _add_value(self, qualified: str, value: Any) -> None:
-        if isinstance(value, str) and len(value) >= 3 and not value.replace(".", "").isdigit():
+        # codes courts (« CV », « BK ») admis : leur reconnaissance exige la même casse (voir find_values)
+        if isinstance(value, str) and len(value.strip()) >= 2 and not value.replace(".", "").isdigit():
             self.values.setdefault(fold(value), [])
             if (qualified, value) not in self.values[fold(value)]:
                 self.values[fold(value)].append((qualified, value))
 
     # -- vocabulaire pour la correction orthographique -----------------------------------------------
     def vocabulary(self) -> dict[str, tuple[str, str]]:
-        """forme pliée -> (forme affichée, source) ; mots du schéma et des valeurs connues."""
+        """forme pliée -> (forme affichée, source) ; mots du schéma et des valeurs connues (calculé une fois)."""
+        if getattr(self, "_vocabulary", None) is None:
+            self._vocabulary = self._build_vocabulary()
+        return self._vocabulary
+
+    def _build_vocabulary(self) -> dict[str, tuple[str, str]]:
         vocab: dict[str, tuple[str, str]] = {}
 
         def add(word: str, source: str) -> None:
@@ -219,6 +225,9 @@ class SchemaLinker:
                     if near:
                         entries, method = self.values[near[0]], "levenshtein"
                         sim = round(Levenshtein.normalized_similarity(fold(surface), near[0]), 4)
+                if entries and (len(surface) <= 3 or (n == 1 and window[0].is_stop)):
+                    # « are » n'est pas le code pays « ARE » : un mot court ou vide ne vaut valeur qu'à casse égale
+                    entries = [(q, v) for q, v in entries if str(v).strip() == surface]
                 if not entries:
                     continue
                 used.append((s, e))

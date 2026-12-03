@@ -62,6 +62,40 @@ def _layout(n: int, i: int) -> Position:
     return Position(x=40 + (i % cols) * 260, y=40 + (i // cols) * 220)
 
 
+_SPLIT = re.compile(r"[_\s]+|(?<=[a-z])(?=[A-Z])")
+_SUFFIXES = {"address", "addr"}  # « email_address » -> « email »
+
+
+def _words(name: str) -> list[str]:
+    return [w for w in _SPLIT.split(name) if w]
+
+
+def _stem(w: str) -> str:
+    return w.lower().rstrip("s")
+
+
+def short_aliases(table: str, column: str) -> list[str]:
+    """Formes courtes d'un nom de colonne, telles qu'une question les emploie (aucun vocabulaire métier) :
+    préfixe répétant la table retiré (« section_description » dans Sections -> « description »), sigle final
+    retiré (« Pixel_aspect_ratio_PAR » -> « pixel aspect ratio »), suffixe générique retiré (« email_address »
+    -> « email »)."""
+    words = _words(column)
+    out: list[str] = []
+    if len(words) >= 2 and words[-1].isupper() and len(words[-1]) >= 2 and \
+            words[-1].lower() == "".join(w[0] for w in words[:-1]).lower():
+        words = words[:-1]
+        out.append(" ".join(words).lower())
+    tw = [_stem(w) for w in _words(table)]
+    if len(words) > len(tw) and [_stem(w) for w in words[:len(tw)]] == tw:
+        rest = words[len(tw):]
+        if [w.lower() for w in rest] != ["id"]:
+            out.append(" ".join(rest).lower())
+    if len(words) >= 2 and words[-1].lower() in _SUFFIXES:
+        out.append(" ".join(words[:-1]).lower())
+    full = " ".join(_words(column)).lower()
+    return [a for a in dict.fromkeys(out) if a and a != full]
+
+
 def import_sqlite(path: Path, name: str, hints: SchemaHints | None = None, description: str = "") -> Schema:
     hints = hints or SchemaHints()
     con = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
@@ -104,7 +138,14 @@ def import_sqlite(path: Path, name: str, hints: SchemaHints | None = None, descr
             attrs.append(Attribute(
                 name=col, type=_declared_type(decl or "", h.logical_type), nullable=not nn and col.lower() not in pk_lower,
                 primary_key=col.lower() in pk_lower, unique=col.lower() in unique[t],
-                display_name=h.display_name, aliases=[disp] if disp else []))
+                display_name=h.display_name, aliases=[a for a in dict.fromkeys(([disp] if disp else [])
+                                                                                + short_aliases(t, col))]))
+        # « the names of cartoons » sans colonne « name » : le nom affiché est la première colonne texte non clé
+        if not any("name" in a.name.lower() for a in attrs):
+            disp_col = next((a for a in attrs if a.type == "TEXT" and not a.primary_key
+                             and not a.name.lower().endswith("id")), None)
+            if disp_col is not None:
+                disp_col.aliases.append("name")
         disp_t = hints.table_display.get(t.lower(), "")
         entities.append(Entity(name=t, attributes=attrs, display_name=disp_t,
                                aliases=[disp_t] if disp_t and disp_t.lower() != t.lower().replace("_", " ") else [],

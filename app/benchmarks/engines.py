@@ -52,6 +52,10 @@ ENGINES: dict[str, Any] = {
                                        (("greedy", True), ("samples", 0))),
     "rules_reader_liquid": PipelineEngine("liquid", "Règles × lecteur Liquid (produit pondéré des distributions)",
                                           "hybrid", (("greedy", True), ("samples", 0), ("rules_weight", 1.0))),
+    "liquidnet": PipelineEngine("liquidnet", "Réseau liquide conditionné par le schéma UML", "decision",
+                                (("greedy", True), ("samples", 0))),
+    "rules_liquidnet": PipelineEngine("liquidnet", "Règles × réseau liquide (produit pondéré des distributions)",
+                                      "hybrid", (("greedy", True), ("samples", 0), ("rules_weight", 1.0))),
     "hybrid": PipelineEngine("hybrid", "Hybride : règles + embeddings (+ LLM si `parts`)", "hybrid",
                              (("greedy", True), ("samples", 6))),
 }

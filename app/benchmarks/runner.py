@@ -68,7 +68,7 @@ class RunConfig:
     tiers: list[str] = field(default_factory=list)
     ids: list[str] = field(default_factory=list)
     grammars: list[str] = field(default_factory=lambda: ["relational_input"])
-    value_sample: int = 200        # valeurs textuelles distinctes lues par colonne (liaison « France » -> pays)
+    value_sample: int = 5000       # valeurs textuelles distinctes lues par colonne (liaison « Kabul » -> city.Name)
     test_suite: bool = False       # Test Suite Accuracy (nécessite les bases distillées)
     official_report: bool = True
     oracle: bool = False           # trajectoires de référence (Transition Accuracy, première divergence)
@@ -171,7 +171,8 @@ class Runner:
                         vals = db.sample_values(e.name, a.name, self.cfg.value_sample)
                         if vals:
                             values[f"{e.name}.{a.name}"] = vals
-            cache[db_id] = Environment(schema, db, path, values)
+            from ..db.profiles import column_profiles
+            cache[db_id] = Environment(schema, db, path, values, column_profiles(path, schema))
         return cache[db_id]
 
     def run(self, run_id: str | None = None) -> dict[str, Any]:
