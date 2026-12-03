@@ -341,9 +341,10 @@ def _counts(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
     return [c for c in _aggregations(ctx, ()) if c.name == "COUNT"]
 
 
-def _orderings(limited: bool | None):
+def _orderings(limited: bool | None, counted: bool | None = False):
     """Demandes de tri de la question (candidat `direction` : ASC / DESC). `limited` : seulement celles qui imposent
-    une limite (superlatif, « top 3 »), seulement celles qui n'en imposent pas, ou toutes (None)."""
+    une limite (superlatif, « top 3 »), seulement celles qui n'en imposent pas, ou toutes (None). `counted` :
+    classement de groupes par leur nombre de lignes (« the most flights »), ou tri de lignes par une colonne."""
     def fn(ctx: ProviderContext, _: Sequence[Any]) -> list[Candidate]:
         out = []
         for c in _inputs(ctx):
@@ -351,6 +352,8 @@ def _orderings(limited: bool | None):
                 continue
             v = c["normalized_value"]
             if limited is not None and bool(v.get("limit")) != limited:
+                continue
+            if counted is not None and bool(v.get("counted")) != counted:
                 continue
             out.append(Candidate(id=f"in:{c['id']}", name=v["direction"], kind="direction", type="DIRECTION",
                                  text=v["direction"], description=f"tri {v['direction']} (« {c['raw_text']} »)",
@@ -406,6 +409,34 @@ def _sort_columns(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:
     return [c for c in cols if not c.metadata.get("primary_key") and not c.metadata.get("foreign_key")] or cols
 
 
+def _group_keys(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:
+    """Clés de regroupement pour classer des groupes (« la ville qui a le plus de vols »), guidées par les
+    cardinalités du diagramme UML : dans une jointure, la clé appartient au côté « un » d'une association un-à-plusieurs
+    de la relation (on compte les lignes du côté « plusieurs ») ; sans jointure, à la table elle-même. Parmi ces
+    tables : les colonnes nommées dans la question, sinon la colonne d'affichage (premier attribut texte non clé) des
+    entités nommées."""
+    schema = ctx.source("schema")
+    tables = list(_src_tables(args[0]))
+    if len(tables) > 1:
+        allowed = {r.target for r in schema.relationships
+                   if r.source in tables and r.target in tables and r.kind != "one_to_one"}
+    else:
+        allowed = set(tables)
+    cols = [c for c in _rel_columns(ctx, args) if c.metadata.get("table") in allowed]
+    named = {c.metadata.get("qualified") for c in _columns(ctx, args)}
+    hit = [c for c in cols if c.metadata.get("qualified") in named]
+    if hit:
+        return hit
+    entities = {c["normalized_value"].get("table") for c in _inputs(ctx) if c["type"] == "TABLE"} & allowed
+    out = []
+    for t in sorted(entities):
+        text = [c for c in cols if c.metadata.get("table") == t and c.type == "TEXT"
+                and not c.metadata.get("primary_key") and not c.metadata.get("foreign_key")]
+        text.sort(key=lambda c: "name" not in c.name.lower())
+        out += text[:1]
+    return out
+
+
 def _range_comparator(ctx: ProviderContext, args: Sequence[Any]) -> list[Candidate]:
     """Comparateur d'une période ouverte : GTE (« depuis ») ou LT (« avant », borne exclue) ; aucun si fermée."""
     r = args[0]
@@ -457,6 +488,10 @@ def register_input(registry: ProviderRegistry) -> None:
         ("input.limited_orderings", (), "Demandes de tri avec limite (superlatif, top N)", _orderings(True)),
         ("input.unlimited_orderings", (), "Demandes de tri sans limite (« ordered by »)", _orderings(False)),
         ("input.order_limits", (), "Limites impliquées par un tri", _order_limits),
+        ("input.counted_orderings", (), "Classements de groupes par nombre de lignes (« the most flights »)",
+         _orderings(True, True)),
+        ("input.group_keys", ("source",), "Clés de regroupement d'un classement, guidées par les cardinalités UML",
+         _group_keys),
         ("input.sort_columns", ("source",), "Colonnes d'une relation sur lesquelles trier", _sort_columns),
         ("input.quantities", (), "Quantités physiques normalisées", _by_types("QUANTITY")),
         ("input.money", (), "Montants avec devise", _by_types("MONEY")),

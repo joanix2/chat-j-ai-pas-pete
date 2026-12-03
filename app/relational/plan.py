@@ -22,6 +22,7 @@ SIGNATURES: dict[str, tuple[tuple[str, ...], str]] = {
     "PROJECT": (("RELATION", "COLUMN+"), "RELATION"),
     "GROUP": (("RELATION", "COLUMN", "AGGREGATE"), "RELATION"),
     "SORT": (("RELATION", "COLUMN", "DIRECTION"), "RELATION"),
+    "RANK": (("RELATION", "COLUMN", "AGGREGATE", "DIRECTION"), "RELATION"),  # groupes classés par leur agrégat
     "LIMIT": (("RELATION", "INTEGER"), "RELATION"),
     "DISTINCT": (("RELATION",), "RELATION"),
     "AND": (("BOOLEAN", "BOOLEAN"), "BOOLEAN"),
@@ -149,12 +150,13 @@ class Group:
     source: "Rel"
     key: Col | None  # None : agrégat global (une seule ligne)
     agg: Agg
+    show_agg: bool = True  # False : l'agrégat ne sert qu'au classement (RankGroups), seule la clé est affichée
 
 
 @dataclass(frozen=True)
 class Sort:
     source: "Rel"
-    col: Col
+    col: Col | None  # None : tri par l'agrégat du Group immédiatement en dessous (RankGroups)
     direction: str
 
 
@@ -255,6 +257,13 @@ def ast_to_plan(node: dict[str, Any]) -> Rel:
         if val.type != "INTEGER" or not isinstance(val.value, int) or val.value < 0:
             raise AstError("LIMIT attend un entier positif", n.get("id"))
         return Limit(ast_to_plan(src), val.value)
+    if t == "RankGroups":
+        # « la ville qui a le plus de vols » : GROUP BY ville ORDER BY COUNT(*) DESC ; seule la clé est affichée
+        src, key, agg, direction = _kids(node, 4)
+        d = _cand(direction)
+        if d["kind"] != "direction":
+            raise AstError("sens de tri attendu", direction.get("id"))
+        return Sort(Group(ast_to_plan(src), _col(key), _agg(agg), show_agg=False), None, d["name"])
     if t == "Group":
         src, key, agg = _kids(node, 3)
         return Group(ast_to_plan(src), _col(key), _agg(agg))
@@ -342,7 +351,10 @@ def output_schema(rel: Rel, schema: Schema) -> list[OutCol]:
     if isinstance(rel, Group):
         agg_type = "INTEGER" if rel.agg.fn == "COUNT" else "FLOAT" if rel.agg.fn == "AVG" else rel.agg.col.type  # type: ignore[union-attr]
         agg_col = OutCol(rel.agg.alias, agg_type)
-        return [agg_col] if rel.key is None else [OutCol(rel.key.column, rel.key.type, rel.key.table), agg_col]
+        if rel.key is None:
+            return [agg_col]
+        key = OutCol(rel.key.column, rel.key.type, rel.key.table)
+        return [key, agg_col] if rel.show_agg else [key]
     raise AstError("relation inconnue")
 
 
@@ -447,7 +459,11 @@ def check_semantics(rel: Rel, schema: Schema) -> list[Issue]:
                     issue("AGGREGATE_TYPE", f"{r.agg.fn} inapplicable au type {r.agg.col.type}")
         elif isinstance(r, Sort):
             walk(r.source)
-            check_col(r.col, set(tables_of(r.source)))
+            if r.col is None:
+                if not isinstance(r.source, Group) or r.source.key is None:
+                    issue("SORT_AGGREGATE", "tri par agrégat sans regroupement en dessous")
+            else:
+                check_col(r.col, set(tables_of(r.source)))
         elif isinstance(r, (Limit, Distinct)):
             walk(r.source)
 

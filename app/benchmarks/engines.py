@@ -37,13 +37,21 @@ ENGINES: dict[str, Any] = {
     "random": PipelineEngine("random", "Tirage uniforme (borne basse)", "control", (("greedy", False), ("samples", 0))),
     "embedding": PipelineEngine("embedding", "Embeddings préentraînés seuls (cosinus question / transition)",
                                 "neural", (("greedy", True), ("samples", 0))),
-    "llm": PipelineEngine("llm", "LLM local quantifié, logits masqués sur les transitions autorisées", "neural",
+    "llm": PipelineEngine("llm", "Contrôle : LLM génératif local, logits masqués (hors cible produit)", "control",
                           (("greedy", True), ("samples", 0))),
     "beam": PipelineEngine("heuristic", "Beam search symbolique (scores heuristiques)", "search",
                            (("beam", 4), ("samples", 0))),
     "llm_beam": PipelineEngine("llm", "Beam search guidé par le LLM masqué", "search", (("beam", 4), ("samples", 0))),
     "energy": PipelineEngine("energy", "Minimisation d'énergie par simulation des états futurs (JEPA)", "neural",
                              (("greedy", True), ("samples", 0))),
+    # Modèles de décision (cible du projet) : encodeur gelé + tête de choix sur les transitions autorisées,
+    # sans décodeur génératif. Têtes entraînées sur le corpus interne (autres schémas que Spider).
+    "reader_liquid": PipelineEngine("liquid", "Lecteur gelé LFM2.5-Encoder-230M + tête de décision", "decision",
+                                    (("greedy", True), ("samples", 0))),
+    "reader_camembert": PipelineEngine("camembert", "Lecteur gelé CamemBERT-base + tête de décision", "decision",
+                                       (("greedy", True), ("samples", 0))),
+    "rules_reader_liquid": PipelineEngine("liquid", "Règles × lecteur Liquid (produit pondéré des distributions)",
+                                          "hybrid", (("greedy", True), ("samples", 0), ("rules_weight", 1.0))),
     "hybrid": PipelineEngine("hybrid", "Hybride : règles + embeddings (+ LLM si `parts`)", "hybrid",
                              (("greedy", True), ("samples", 6))),
 }
@@ -59,10 +67,12 @@ _OPTION_KEYS = {"greedy", "samples", "neural_id", "weights", "beam", "engine_par
 def engine_options(name: str, params: dict[str, Any]) -> dict[str, Any]:
     """Options du pipeline pour un moteur : valeurs par défaut du moteur, surchargées par `params`."""
     eng = ENGINES[name]
-    opts = {"model": getattr(eng, "model", name), **dict(getattr(eng, "defaults", ()))}
+    defaults = dict(getattr(eng, "defaults", ()))
+    opts = {"model": getattr(eng, "model", name), **{k: v for k, v in defaults.items() if k in _OPTION_KEYS}}
     opts.update({k: v for k, v in params.items() if k in _OPTION_KEYS})
-    # le reste des paramètres va au moteur à scores (modèle GGUF, encodeur, poids de l'hybride…)
-    opts["engine_params"] = {**opts.get("engine_params", {}), **{k: v for k, v in params.items() if k not in _OPTION_KEYS}}
+    # le reste (défauts du moteur compris) va au moteur à scores (modèle GGUF, encodeur, poids des combinaisons…)
+    rest = {k: v for k, v in {**defaults, **params}.items() if k not in _OPTION_KEYS}
+    opts["engine_params"] = {**opts.get("engine_params", {}), **rest}
     return {k: v for k, v in opts.items() if k in _OPTION_KEYS | {"model"}}
 
 

@@ -57,7 +57,15 @@ def build_factory(name: str, weights: dict[str, float] | None = None, input_cont
         return lambda seed: ManualDecisionModel(choices)
     if name in READERS:
         from . import reader
-        return reader.factory(input_context, greedy, profile=name)
+        build = reader.factory(input_context, greedy, profile=name, checkpoint=(params or {}).get("checkpoint"))
+        w_rules = float((params or {}).get("rules_weight", 0) or 0)
+        if w_rules > 0:  # combinaison règles + lecteur (produit pondéré des distributions)
+            from .models import ProductDecisionModel
+            w_reader = float((params or {}).get("reader_weight", 1.0))
+            return lambda seed: ProductDecisionModel(
+                [(HeuristicDecisionModel(input_context, seed=seed, greedy=True), w_rules), (build(seed), w_reader)],
+                greedy=greedy, seed=seed)
+        return build
     if name == "neural":
         from . import learned
         return learned.factory(neural_id, input_context, greedy)

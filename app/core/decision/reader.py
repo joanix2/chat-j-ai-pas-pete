@@ -444,14 +444,24 @@ class ReaderDecisionModel(DecisionModel):
 LiquidReaderDecisionModel = ReaderDecisionModel  # ancien nom public
 
 
-def factory(input_context: Mapping[str, Any] | None, greedy: bool = False, profile: str = "liquid"):
+def factory(input_context: Mapping[str, Any] | None, greedy: bool = False, profile: str = "liquid",
+            checkpoint: str | None = None):
+    """`checkpoint` : fichier de tête (nom dans `data/models/` ou chemin) ; celui du profil par défaut."""
+    from ...config import settings
+
     if input_context is None:
         raise ValueError("le modèle lecteur a besoin du contexte symbolique de la question")
-    ok, why = available(profile)
-    if not ok:
-        raise ValueError(f"modèle lecteur {profile} indisponible : {why}")
+    path = checkpoint_path(profile)
+    if checkpoint:
+        path = Path(checkpoint) if Path(checkpoint).is_absolute() else settings.models_dir / checkpoint
+        if not path.is_file():
+            raise ValueError(f"checkpoint de lecteur introuvable : {path}")
+    else:
+        ok, why = available(profile)
+        if not ok:
+            raise ValueError(f"modèle lecteur {profile} indisponible : {why}")
     try:
-        bundle, reader = load_bundle(checkpoint_path(profile))
+        bundle, reader = load_bundle(path)
     except (OSError, ImportError, RuntimeError) as exc:
         raise ValueError(f"modèle lecteur {profile} indisponible : {exc}") from exc
 

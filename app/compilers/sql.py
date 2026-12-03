@@ -79,6 +79,11 @@ class _Builder:
         return exp.Paren(this=e) if isinstance(p, (P.And, P.Or, P.BetweenDates)) else e
 
 
+def _agg_expr(a: P.Agg) -> exp.Expression:
+    return exp.Count(this=exp.Star()) if a.col is None else {
+        "COUNT": exp.Count, "SUM": exp.Sum, "AVG": exp.Avg, "MIN": exp.Min, "MAX": exp.Max}[a.fn](this=_column(a.col))
+
+
 def _flatten(rel: P.Rel) -> dict[str, Any]:
     """Aplati la chaîne Limit > Sort > Distinct > Project|Group > Filter* > Join*/Scan en clauses SQL."""
     parts: dict[str, Any] = {"filters": []}
@@ -145,13 +150,14 @@ class SQLCompiler:
             select = select.select(*exprs)
         elif isinstance(sel, P.Group):
             a = sel.agg
-            fn = exp.Count(this=exp.Star()) if a.col is None else {
-                "COUNT": exp.Count, "SUM": exp.Sum, "AVG": exp.Avg, "MIN": exp.Min, "MAX": exp.Max}[a.fn](this=_column(a.col))
+            fn = _agg_expr(a)
             if sel.key is None:
                 select = select.select(exp.alias_(fn, ident(a.alias)))
-            else:
+            elif sel.show_agg:
                 select = select.select(_column(sel.key), exp.alias_(fn, ident(a.alias)))
                 select = select.group_by(_column(sel.key))
+            else:
+                select = select.select(_column(sel.key)).group_by(_column(sel.key))
         else:
             select = select.select(exp.Star())
         if "distinct" in parts:
@@ -170,7 +176,13 @@ class SQLCompiler:
             select = select.where(where, copy=False)
         if "sort" in parts:
             s: P.Sort = parts["sort"]
-            select = select.order_by(exp.Ordered(this=_column(s.col), desc=s.direction == "DESC"))
+            if s.col is None:
+                if not isinstance(sel, P.Group):
+                    raise CompileError("tri par agrégat sans regroupement")
+                key: exp.Expression = _agg_expr(sel.agg)
+            else:
+                key = _column(s.col)
+            select = select.order_by(exp.Ordered(this=key, desc=s.direction == "DESC"))
         if "limit" in parts:
             select = select.limit(b.param(parts["limit"].n))
         text = select.sql(dialect="sqlite")

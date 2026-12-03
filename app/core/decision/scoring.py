@@ -35,6 +35,9 @@ from .models import DecisionModel, _require
 # -- descriptions lisibles des transitions ----------------------------------------------------------------------
 # (règle, étiquette AST ou fragment de production) -> description en langage naturel (anglais : langue des invites)
 _PRODUCTIONS: list[tuple[str, str, str]] = [   # première correspondance (règle, fragment du membre droit)
+    ("Body", "Ranked(", "the groups with the most or fewest rows (group, count, sort by the count, keep the top)"),
+    ("Body", "SortedL(", "the top rows by a column (sort, then keep the first rows)"),
+    ("Body", "Sorted(", "all rows sorted by a column"),
     ("Body", '"SUMMARY"', "compute one aggregate value (count, sum, average, min or max) over the rows"),
     ("Body", '"GROUP"', "group rows by a column and compute an aggregate for each group"),
     ("Body", '"DISTINCT"', "list the distinct values of specific columns"),
@@ -255,6 +258,7 @@ class LLMScorer(TransitionScorer):
         self.debias = debias
         self.history = history  # nombre de décisions passées rappelées dans l'invite
         self._kv: list[int] = []   # jetons actuellement dans le cache KV
+        self._prefix_reuse = True  # désactivé si le modèle ne supporte pas la troncature du cache (couches récurrentes)
         self._cache = _LRU()
         self._lock = threading.Lock()
         self.overflow = 0
@@ -287,10 +291,30 @@ class LLMScorer(TransitionScorer):
                 break
             lcp += 1
         lcp = min(lcp, len(toks) - 1)  # au moins un jeton évalué pour obtenir des logits
-        self.llm.n_tokens = lcp
-        self.llm.eval(toks[lcp:])
+        if not self._prefix_reuse and lcp < len(self._kv):  # simple ajout en fin : toujours possible
+            lcp = 0
+            self._reset_cache()
+        try:
+            self.llm.n_tokens = lcp
+            self.llm.eval(toks[lcp:])
+        except RuntimeError:
+            # modèles à couches récurrentes (LFM2…) : llama.cpp ne sait pas tronquer leur état à un préfixe ;
+            # on vide le cache et on réévalue tout, puis on désactive la réutilisation pour ce modèle
+            if lcp == 0:
+                raise
+            self._prefix_reuse = False
+            self._reset_cache()
+            lcp = 0
+            self.llm.eval(toks)
         self.tokens += len(toks) - lcp
         self._kv = toks
+
+    def _reset_cache(self) -> None:
+        self.llm.reset()
+        clear = getattr(self.llm._ctx, "kv_cache_clear", None)
+        if clear is not None:
+            clear()
+        self._kv = []
 
     def score(self, state, question, context, actions):
         key = _state_key(question, state, actions)

@@ -214,6 +214,13 @@ _SELECTS_ROW = {"en": r"(?:with|has|have|had|having|of|by|whose\s+\w+\s+is|is|ar
                 "fr": r"(?:avec|ayant|a|ont|dont\s+\w+\s+est)\s+(?:le|la|les)\s+$|(?:le|la|les)\s+\w+\s+(?:le|la|les)\s+$"}
 _ASKS_VALUE = {"en": r"\b(?:what|how\s+\w+)\s+(?:is|are|was|were)\s+the\s+$",
                "fr": r"\b(?:quel(?:le)?s?|combien)\s+(?:est|sont|était)\s+(?:le|la|les)\s+$"}
+# « the most flights », « the fewest paragraphs », « the largest number of products », « most frequent » : on classe
+# des groupes par leur nombre de lignes, pas des lignes par une colonne
+_COUNTED_SUP = {"en": r"most|fewest|least", "fr": r"(?:le|la|les)\s+(?:plus|moins)\s+d(?:e|')"}
+_COUNTED_AFTER = {"en": r"^\s+(?:(?:number|count|amount)\s+of|frequent(?:ly)?|common(?:ly)?|popular|often|"
+                        r"(?:different\s+|distinct\s+)?[a-z]+s\b|[a-z]+\s*\()",
+                  "fr": r"^"}
+_NUMBER_OF = {"en": r"^\s+(?:number|count)\s+of\b", "fr": r"^\s+nombre\s+d"}
 _WORDS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10,
           "deux": 2, "trois": 3, "quatre": 4, "cinq": 5, "sept": 7, "huit": 8, "neuf": 9, "dix": 10}
 
@@ -266,10 +273,15 @@ class OrderingExtractor(BaseExtractor):
                 # « what is the maximum capacity » demande une valeur agrégée, pas une ligne
                 selects_row = (bool(regex.search(_SELECTS_ROW[lang], before, FLAGS))
                                and not regex.search(_ASKS_VALUE[lang], before, FLAGS))
+                after = text[m.end():m.end() + 40]
+                counted = bool((regex.fullmatch(_COUNTED_SUP[lang], m.group(0), FLAGS)
+                                and regex.search(_COUNTED_AFTER[lang], after, FLAGS))
+                               or regex.search(_NUMBER_OF[lang], after, FLAGS))
                 out.append(document.candidate(
                     type="ORDER", start=m.start(), end=m.end(), source="lexicon", extractor=self.name,
                     status="hypothesis" if hint is None else "certain",
-                    normalized_value={"direction": direction, "limit": n_top or 1, "hint": hint, "explicit": False},
+                    normalized_value={"direction": direction, "limit": n_top or 1, "hint": hint, "explicit": False,
+                                      "counted": counted},
                     metadata={"phrase": text[m.start():m.end()], **({"rank_hint": 1} if selects_row else {})}))
         if top and not any(c.normalized_value.get("limit") for c in out):
             out.append(document.candidate(

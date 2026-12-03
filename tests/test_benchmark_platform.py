@@ -119,3 +119,36 @@ def test_beam_search_returns_valid_ranked_derivations():
     out = beam_search(engine, grammar, HeuristicDecisionModel(ctx, greedy=True), width=3)
     assert out and all(engine.is_terminal(s) for s, _, _ in out)
     assert [lp for _, _, lp in out] == sorted([lp for _, _, lp in out], reverse=True)
+
+
+@pytest.mark.parametrize("question,counted", [
+    ("Which city has the most flights?", True),
+    ("What is the document id with least number of paragraphs?", True),
+    ("Which shop has the largest number of products?", True),
+    ("Which stadium has the highest capacity?", False),
+    ("What is the most expensive product?", False),
+])
+def test_counted_superlatives(question, counted):
+    from app.services import pipeline
+    a = pipeline().analyze(question, NLPConfig(language="en"), None, {})
+    orders = [c for c in a.context["candidates"] if c["type"] == "ORDER"]
+    assert orders and any(c["normalized_value"]["counted"] for c in orders) == counted
+
+
+def test_rank_groups_compiles_to_group_order_by_count():
+    from app.compilers.sql import SQLCompiler
+    from app.relational import plan as P
+    city = P.Col("airports", "City", "TEXT")
+    rel = P.Limit(P.Sort(P.Group(P.Join(P.Scan("flights"), "airports",
+                                        ("flights", "DestAirport", "airports", "AirportCode")),
+                                 city, P.Agg("COUNT", None), show_agg=False), None, "DESC"), 1)
+    sql = SQLCompiler().compile_plan(rel).inlined
+    assert "GROUP BY airports.City" in sql and "ORDER BY COUNT(*) DESC" in sql and "LIMIT 1" in sql
+    assert sql.startswith("SELECT airports.City FROM")
+
+
+def test_engine_defaults_reach_the_decision_model():
+    from app.benchmarks.engines import engine_options
+    o = engine_options("rules_reader_liquid", {"checkpoint": "x.pt"})
+    assert o["engine_params"] == {"rules_weight": 1.0, "checkpoint": "x.pt"}
+    assert engine_options("rules_reader_liquid", {"rules_weight": 0.5})["engine_params"]["rules_weight"] == 0.5

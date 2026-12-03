@@ -50,3 +50,9 @@ Chaque décision indique son motif et ce qui la remettrait en cause.
    (`Sorted` / `SortedL`), alimentée par un extracteur d'ordre (superlatifs, ordre explicite, « top N »). Un
    superlatif est lu comme sélection de ligne quand il suit « with / has / of / the… », sauf dans une question de
    valeur (« what is the maximum … ») où la lecture agrégat reste préférée.
+
+10. **Le neuronal est un modèle de décision, pas un LLM génératif (2026-12-03).** Pas de décodeur : un encodeur
+    gelé (LFM2.5-Encoder-230M ou CamemBERT-base) lit la question, l'état et les options autorisées ; une petite tête
+    de choix les classe. Le graphe garantit la validité, la tête ne fait que trancher. Moteurs `reader_liquid` et
+    `reader_camembert`. Les moteurs à LLM génératif (`llm`, `llm_beam`, `llm_sql*`) restent comme **contrôles et
+    baselines** de comparaison (« 7B sans moteur symbolique »), pas comme cible produit.

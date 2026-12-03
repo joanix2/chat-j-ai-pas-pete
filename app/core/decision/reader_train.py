@@ -104,6 +104,72 @@ def collect(nlp: Any, examples: list[dict[str, Any]], grammars: dict[str, str], 
     return out, stats
 
 
+def spider_examples(split: str, n: int, seed: int,
+                    tiers: tuple[str, ...] = ("current", "sort_limit", "flat")) -> list[dict[str, Any]]:
+    """Questions officielles de Spider (`train` : 140 bases, aucune en commun avec `dev`). Échantillon déterministe ;
+    groupe = base, pour que les partitions d'ajustement, de validation et de calibration soient des bases disjointes."""
+    from ...benchmarks.datasets import get_dataset
+
+    rows = [e for e in get_dataset("spider").examples(split) if e.coverage_tier in tiers]
+    random.Random(seed).shuffle(rows)
+    rows = rows[:n] if n else rows
+    return [{"question": e.question, "db_id": e.db_id, "gold_sql": e.gold_sql, "language": e.language,
+             "group": f"spider.{e.db_id}", "source": "spider", "grammar": "relational_input"} for e in rows]
+
+
+def collect_spider(examples: list[dict[str, Any]], grammar_text: str, budget: int
+                   ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Étiquettes par **dénotation** (oracle du benchmark, `benchmarks/reference.py`) : une action est bonne si une
+    dérivation sous elle renvoie le même résultat que le SQL gold sur la base. Aucun AST de référence n'est requis,
+    aucun modèle enseignant. Analyse identique à celle du runner de benchmark."""
+    from ...benchmarks import reference as REF
+    from ...benchmarks.runner import RunConfig, Runner
+    from ...core.pipeline import _compiled
+    from ..nlp.models import NLPConfig
+
+    runner = Runner(RunConfig.from_dict({"engine": "heuristic", "official_report": False}))
+    grammar = _compiled(grammar_text).require_ok()
+    out: list[dict[str, Any]] = []
+    stats: dict[str, Any] = {"questions": len(examples), "labelled": 0, "not_reachable": 0, "budget": 0,
+                             "gold_error": 0, "decisions": 0, "by_source": collections.Counter(),
+                             "rejected_templates": collections.Counter()}
+    started = time.perf_counter()
+    by_db: dict[str, list[dict[str, Any]]] = collections.defaultdict(list)
+    for ex in examples:
+        by_db[ex["db_id"]].append(ex)
+    done = 0
+    for db_id in sorted(by_db):
+        with tempfile.TemporaryDirectory(prefix="gp-spider-") as tmp:  # une copie de base à la fois (disque)
+            envs: dict[str, Any] = {}
+            env = runner._env(db_id, Path(tmp), envs)
+            try:
+                for ex in by_db[db_id]:
+                    done += 1
+                    if done % 50 == 0:
+                        print(f"oracle spider : {done}/{len(examples)}, {stats['labelled']} étiquetées, "
+                              f"{stats['not_reachable']} non atteignables, {stats['budget']} hors budget "
+                              f"({time.perf_counter() - started:.0f} s)", flush=True)
+                    ctx = runner.qp.analyze(ex["question"], env, NLPConfig(language=ex["language"])).context
+                    status, res = REF.reference(ctx, env.schema, env.database, grammar, ex["gold_sql"], env.db_path,
+                                                settings.max_depth, settings.max_nodes, budget)
+                    if status != "reachable":
+                        stats[{"unreachable": "not_reachable"}.get(status, status)] += 1
+                        continue
+                    feat = StepFeatures(ctx)
+                    steps = [{"texts": [option_text(s.state, a) for a in s.actions],
+                              "sym": feat(s.state, s.actions), "good": s.good} for s in res.decisions()]
+                    stats["labelled"] += 1
+                    stats["decisions"] += len(steps)
+                    stats["by_source"]["spider"] += 1
+                    out.append({"group": ex["group"], "source": "spider", "question": question_text(ctx),
+                                "steps": steps})
+            finally:
+                env.database.dispose()
+    stats["by_source"] = dict(stats["by_source"])
+    stats["rejected_templates"] = dict(stats["rejected_templates"])
+    return out, stats
+
+
 # -- tenseurs ------------------------------------------------------------------------------------------------------
 def question_key(item: dict[str, Any]) -> str:
     return " ".join(item["question"].casefold().split())
@@ -223,30 +289,12 @@ def ece(probs: list[np.ndarray], goods: list[list[int]], bins: int = 10) -> floa
     return float(total)
 
 
-# -- entraînement -----------------------------------------------------------------------------------------------
-def train(args: argparse.Namespace) -> dict[str, Any]:
-    import torch
-
-    from ...benchmarks.corpus import Corpus
+def _corpus_items(args: argparse.Namespace, corpus: Any, lib: Any, grammars: dict[str, str], rng: random.Random,
+                  reference_date: date) -> tuple[list[dict[str, Any]], dict[str, Any], list[dict[str, Any]], dict[str, Any]]:
+    """Corpus interne (`train` / `validation`) et questions synthétiques, étiquetés par égalité d'AST."""
     from ...benchmarks.evaluate import CorpusEvaluator
     from ...services import example_grammar, pipeline
 
-    if not 0 < args.alpha < 1:
-        raise ValueError("alpha doit être dans ]0, 1[")
-    if (min(args.epochs, args.patience, args.batch, args.dim, args.budget) < 1
-            or args.lr <= 0 or args.max_length < 2 or args.synthetic < 0):
-        raise ValueError("hyperparamètres d'entraînement invalides")
-    reference_date = date.fromisoformat(args.reference_date)
-    spec = reader_spec(args.reader, args.revision, args.backend)
-    profile = next((name for name, s in READERS.items() if s.model == spec.model), None)
-    if not args.out and profile is None:
-        raise ValueError("un lecteur personnalisé nécessite --out (chemin du checkpoint)")
-    torch.manual_seed(args.seed)
-    rng = random.Random(args.seed)
-    grammars = {g: example_grammar(g) for g in ("relational_input", "arithmetic_input")}
-    t0 = time.perf_counter()
-    corpus = Corpus(settings.benchmark_dir)
-    lib = library_env()
     with tempfile.TemporaryDirectory(prefix="gp-reader-") as tmp:
         envs: dict[str, Any] = {}
         try:
@@ -269,6 +317,53 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
         finally:
             for env in envs.values():
                 env.database.dispose()
+    return train_items, train_stats, cal_items, cal_stats
+
+
+# -- entraînement -----------------------------------------------------------------------------------------------
+def train(args: argparse.Namespace) -> dict[str, Any]:
+    import torch
+
+    from ...benchmarks.corpus import Corpus
+    from ...services import example_grammar
+
+    if not 0 < args.alpha < 1:
+        raise ValueError("alpha doit être dans ]0, 1[")
+    if (min(args.epochs, args.patience, args.batch, args.dim, args.budget) < 1
+            or args.lr <= 0 or args.max_length < 2 or args.synthetic < 0):
+        raise ValueError("hyperparamètres d'entraînement invalides")
+    reference_date = date.fromisoformat(args.reference_date)
+    spec = reader_spec(args.reader, args.revision, args.backend)
+    profile = next((name for name, s in READERS.items() if s.model == spec.model), None)
+    if not args.out and profile is None:
+        raise ValueError("un lecteur personnalisé nécessite --out (chemin du checkpoint)")
+    torch.manual_seed(args.seed)
+    rng = random.Random(args.seed)
+    grammars = {g: example_grammar(g) for g in ("relational_input", "arithmetic_input")}
+    t0 = time.perf_counter()
+    corpus = Corpus(settings.benchmark_dir)
+    lib = library_env()
+    spider = int(getattr(args, "spider", 0) or 0)
+    if spider:
+        # Spider train seul : bases disjointes de Spider dev ; 20 % des bases (tirées au hasard) pour la calibration
+        cache = Path(args.items_cache) if getattr(args, "items_cache", None) else None
+        if cache is not None and cache.is_file():  # décisions étiquetées réutilisées (même oracle, autre lecteur)
+            import pickle
+            items, stats = pickle.loads(cache.read_bytes())
+            print(f"décisions étiquetées relues : {cache}")
+        else:
+            items, stats = collect_spider(spider_examples("train", spider, args.seed),
+                                          grammars["relational_input"], args.budget)
+            if cache is not None:
+                import pickle
+                cache.write_bytes(pickle.dumps((items, stats)))
+        train_items, cal_items = split_groups(items, rng, 0.2, "calibration")
+        train_stats = {**stats, "questions": len(train_items)}
+        cal_stats = {"questions": len(cal_items), "source": "spider train (bases mises de côté)"}
+        print(f"oracle spider : {json.dumps(stats, ensure_ascii=False)} ({time.perf_counter() - t0:.1f} s)")
+    else:
+        train_items, train_stats, cal_items, cal_stats = _corpus_items(args, corpus, lib, grammars, rng,
+                                                                       reference_date)
     print(f"oracle : train {json.dumps(train_stats, ensure_ascii=False)}\n"
           f"         calibration {json.dumps(cal_stats, ensure_ascii=False)} ({time.perf_counter() - t0:.1f} s)")
 
@@ -380,7 +475,9 @@ def train(args: argparse.Namespace) -> dict[str, Any]:
                                    "decisions": sum(len(it["steps"]) for it in items)}
                            for name, items in partitions.items()},
             "dim": args.dim, "seed": args.seed, "ablate_reader": args.ablate_reader,
-            "labels": "oracle : dérivations dont l'AST égale le programme attendu (aucun modèle enseignant)"}
+            "labels": ("oracle : dérivations dont le résultat d'exécution égale celui du SQL gold de Spider train "
+                       f"({spider} questions tirées)" if spider else
+                       "oracle : dérivations dont l'AST égale le programme attendu") + " (aucun modèle enseignant)"}
     bundle = ReaderBundle(head, calib, reader.name, reader.revision, train_q.astype(np.float32), meta,
                           reader.backend, reader.max_length)
     out = Path(args.out) if args.out else checkpoint_path(profile)
@@ -407,6 +504,9 @@ def main() -> None:
     ap.add_argument("--budget", type=int, default=5000, help="dérivations complètes explorées au plus par question")
     ap.add_argument("--synthetic", type=int, default=150, help="questions synthétiques par domaine")
     ap.add_argument("--no-corpus", action="store_true", help="n'utilise pas le corpus même s'il est présent")
+    ap.add_argument("--items-cache", default=None, help="avec --spider : fichier des décisions étiquetées (réutilisé)")
+    ap.add_argument("--spider", type=int, default=0,
+                    help="N questions de Spider train étiquetées par dénotation (remplace corpus et synthétiques)")
     ap.add_argument("--out", default=None)
     ap.add_argument("--ablate-reader", action="store_true", help="ablation : sans l'encodeur (zéros à sa place)")
     train(ap.parse_args())

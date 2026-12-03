@@ -48,7 +48,8 @@ il renvoie un score par transition (`app/core/decision/scoring.py:TransitionScor
 | `heuristic` | symbolique | règles syntaxiques / symboliques existantes |
 | `random` | contrôle | tirage uniforme parmi les transitions autorisées (borne basse) |
 | `embedding` | neuronal | cosinus question / description de la transition (encodeur préentraîné) |
-| `llm` | neuronal | LLM local GGUF, logits lus sur les lettres des options autorisées (masquage), débiaisage par permutation |
+| `reader_liquid`, `reader_camembert` | **décision (cible)** | encodeur gelé + tête de choix sur les transitions autorisées, sans décodeur |
+| `llm` | contrôle | LLM génératif local GGUF, logits lus sur les lettres des options autorisées (masquage), débiaisage par permutation |
 | `beam`, `llm_beam` | recherche | beam search sur le graphe, scores heuristiques ou LLM |
 | `energy` | neuronal | énergie inspirée de JEPA : simulation gloutonne de l'état final, couverture + distance sémantique |
 | `hybrid` | hybride | somme pondérée de log-softmax (défaut : règles 1.0 + embeddings 0.5) |

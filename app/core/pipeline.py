@@ -226,6 +226,8 @@ def semantic_gaps(question: str, context: dict[str, Any], ast: dict[str, Any] | 
              if c["type"] == "ORDER"} - {""}
     for srt in sorts:
         col = srt.col
+        if col is None:  # classement par l'agrégat du groupe : contrôlé avec le regroupement
+            continue
         hinted = any(h in col.column.lower() for h in hints)
         if col.qualified not in mentioned and not hinted and alternatives(None) > 1:
             gaps.append({"kind": "guess", "fragment": "tri", "column": col.qualified,
@@ -444,7 +446,7 @@ def _plan_facts(r: Any, tables: set[str], columns: set[str], aggs: set[str]) -> 
             for c in (r.key, r.agg.col):
                 if c is not None:
                     columns.add(c.qualified)
-        elif isinstance(r, P.Sort):
+        elif isinstance(r, P.Sort) and r.col is not None:
             columns.add(r.col.qualified)
         r = getattr(r, "source", None) or getattr(r, "left", None)
 

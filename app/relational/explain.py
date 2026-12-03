@@ -81,6 +81,9 @@ def rel_dsl(r: P.Rel) -> str:
             return _call("Aggregate", [rel_dsl(r.source), _agg_dsl(r.agg)])
         return _call("GroupBy", [rel_dsl(r.source), _col(r.key), _agg_dsl(r.agg)])
     if isinstance(r, P.Sort):
+        if r.col is None and isinstance(r.source, P.Group):
+            g = r.source
+            return _call("RankGroups", [rel_dsl(g.source), _col(g.key), _agg_dsl(g.agg), r.direction])
         return _call("Sort", [rel_dsl(r.source), _col(r.col), r.direction])
     if isinstance(r, P.Limit):
         return _call("Limit", [rel_dsl(r.source), str(r.n)])
@@ -196,6 +199,10 @@ def _main_fr(r: P.Rel, L: _Labels) -> str:
         return f"{_main_fr(r.source, L)}, limité aux {r.n} premières lignes"
     if isinstance(r, P.Sort):
         order = "décroissant" if r.direction == "DESC" else "croissant"
+        if r.col is None and isinstance(r.source, P.Group) and r.source.key is not None:
+            g = r.source
+            return (f"Afficher {L.attr(g.key)} pour {_source_fr(g.source, L)}, classés par {_agg_fr(g.agg, L)} "
+                    f"{order}")
         return f"{_main_fr(r.source, L)}, triés par {L.attr(r.col)} {order}"
     if isinstance(r, P.Distinct):
         return f"{_main_fr(r.source, L)}, sans doublons"

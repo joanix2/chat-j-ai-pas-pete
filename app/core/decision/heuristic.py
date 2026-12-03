@@ -27,7 +27,7 @@ PROVIDER_INPUT_TYPES: dict[str, tuple[str, ...]] = {
     "input.comparators": ("OPERATOR",), "input.arithmetic": ("OPERATOR",), "input.operators": ("OPERATOR",),
     "input.entities": ("ENTITY",),
     "input.orderings": ("ORDER",), "input.limited_orderings": ("ORDER",), "input.unlimited_orderings": ("ORDER",),
-    "input.order_limits": ("ORDER",),
+    "input.order_limits": ("ORDER",), "input.counted_orderings": ("ORDER",),
 }
 
 
@@ -73,6 +73,8 @@ class HeuristicDecisionModel(DecisionModel):
                 "ops": set(ctx.get("operators", [])), "aggs": set(ctx.get("aggregations", [])),
                 "values": values, "preferred": preferred, "relationships": set(ctx.get("relationships", [])), "types": {c["type"] for c in cands if c.get("preferred")},
                 "all_types": {c["type"] for c in cands},
+                "counted": any(c["type"] == "ORDER" and c.get("preferred")
+                               and (c.get("normalized_value") or {}).get("counted") for c in cands),
                 "has_range": any(c["type"] == "DATE_RANGE" and c.get("preferred") for c in cands),
                 "n_filters": sum(1 for c in cands if c.get("preferred") and (
                     c["type"] in FILTER_VALUE_TYPES
@@ -85,7 +87,7 @@ class HeuristicDecisionModel(DecisionModel):
                 "grouping": bool(_GROUPING.search(ctx.get("working") or ctx.get("question") or "")),
                 "distinct": bool(_DISTINCT.search(ctx.get("working") or ctx.get("question") or "")),
                 "n_projected": _projected_mentions(cands),
-                "n_projected_aggs": _projected_aggregates(cands),
+                "n_projected_aggs": _projected_aggregates(cands, ctx.get("working") or ctx.get("question") or ""),
                 "needed_joins": _needed_joins(state, ctx)}
 
     # -- facteurs ------------------------------------------------------------------------------------------------
@@ -116,6 +118,9 @@ class HeuristicDecisionModel(DecisionModel):
                     out.append(("tri demandé (superlatif, « ordered by »)", s * s))
                 elif "ORDER" not in facts["all_types"]:
                     out.append(("aucun tri demandé", 0.05))
+            if low == "rankgroups":
+                out.append(("classement par nombre de lignes (« the most flights »)", s * s) if facts["counted"]
+                           else ("aucun classement par comptage", 0.05))
             if low == "group":
                 out.append(("regroupement demandé (« par », « chaque »)", s) if facts["grouping"]
                            else ("aucun mot de regroupement", 0.2))
@@ -243,13 +248,17 @@ def _projected_mentions(cands: list[dict[str, Any]]) -> int:
                 and c["end"] <= first})
 
 
-def _projected_aggregates(cands: list[dict[str, Any]]) -> int:
-    """Agrégations nommées avant la première entité (« the average age of singers ») : elles occupent une colonne
-    affichée. Une agrégation placée après (« the stadium with the highest average attendance ») n'en occupe pas."""
+_COORDINATED = re.compile(r"(?:\band|,)\s+(?:\w+\s+){0,2}$", re.I)
+
+
+def _projected_aggregates(cands: list[dict[str, Any]], text: str) -> int:
+    """Agrégations affichées : nommées avant la première entité (« the average age of singers ») ou coordonnées à
+    une colonne affichée (« the names of the singers and the number of concerts »). Une agrégation qui qualifie
+    une ligne (« the stadium with the highest average attendance ») n'occupe pas de colonne."""
     starts = [c["start"] for c in cands if c.get("preferred") and c["type"] == "TABLE"]
     first = min(starts) if starts else float("inf")
     return len({(c["start"], c["end"]) for c in cands if c.get("preferred") and c["type"] == "AGGREGATION"
-                and c["end"] <= first})
+                and (c["end"] <= first or _COORDINATED.search(text[max(0, c["start"] - 40):c["start"]]))})
 
 
 def _needed_joins(state: State, ctx: Mapping[str, Any]) -> int:

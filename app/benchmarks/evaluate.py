@@ -126,6 +126,8 @@ def plan_to_corpus_ast(r: Any) -> dict[str, Any]:
             return {"op": "Aggregate", "args": [plan_to_corpus_ast(r.source), agg]}
         return {"op": "GroupBy", "args": [plan_to_corpus_ast(r.source), _attr(r.key), agg]}
     if isinstance(r, P.Sort):
+        if r.col is None:
+            return {"op": "Sort", "args": [plan_to_corpus_ast(r.source), "aggregate", r.direction]}
         return {"op": "Sort", "args": [plan_to_corpus_ast(r.source), _attr(r.col), r.direction]}
     if isinstance(r, P.Limit):
         return {"op": "Limit", "args": [plan_to_corpus_ast(r.source), r.n]}

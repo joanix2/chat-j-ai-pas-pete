@@ -3,7 +3,7 @@
 # Produit le même AST que examples/relational.bnf (même compilateur SQL), plus `BetweenDates` : période
 # semi-ouverte, début inclus et fin exclue (`start <= colonne < end_exclusive`).
 @start Query
-@drop "(" ")" "," "SCAN" "JOIN" "FILTER" "PROJECT" "DISTINCT" "SUMMARY" "GROUP" "AND" "OR" "BETWEENDATES" "COUNT" "*" "SORT" "LIMIT"
+@drop "(" ")" "," "SCAN" "JOIN" "FILTER" "PROJECT" "DISTINCT" "SUMMARY" "GROUP" "AND" "OR" "BETWEENDATES" "COUNT" "*" "SORT" "LIMIT" "RANK"
 @collapse Query Body Source Pred Shown
 
 Query ::= Body
@@ -15,6 +15,7 @@ Body ::= Source(s) [4]
        | "GROUP" "(" Source(s) "," @input.columns(s) as k "," Agg(s) ")" [1] -> Group
        | Sorted(s) [1]
        | "LIMIT" "(" SortedL(s) "," @input.order_limits as n where unused() ")" [1] -> Limit
+       | "LIMIT" "(" Ranked(s) "," @input.order_limits as n where unused() ")" [1] -> Limit
 
 # Tri demandé par la question (« ordered by age », « in descending order ») ; avec limite pour un superlatif
 # (« the youngest singer » -> ORDER BY age ASC LIMIT 1) ou « top 3 ». Le sens vient de la question, la colonne
@@ -22,6 +23,12 @@ Body ::= Source(s) [4]
 Sorted(?s) ::= "SORT" "(" Shown(s) "," @input.sort_columns(s) as c "," @input.unlimited_orderings as d where unused() ")" -> Sort
 SortedL(?s) ::= "SORT" "(" Shown(s) "," @input.sort_columns(s) as c "," @input.limited_orderings as d where unused() ")" -> Sort
 Shown(?s) ::= Proj(s) [2] | Source(s) [1]
+
+# Classement de groupes (« the city with the most flights », « the document with the fewest paragraphs ») :
+# GROUP BY clé ORDER BY COUNT(*) ; seule la clé est affichée. La clé vient du côté « un » d'une association
+# un-à-plusieurs de la relation (cardinalités du diagramme UML), les lignes comptées du côté « plusieurs ».
+Ranked(?s) ::= "RANK" "(" Source(s) "," @input.group_keys(s) as k "," Counted "," @input.counted_orderings as d where unused() ")" -> RankGroups
+Counted ::= "COUNT" "(" "*" ")" -> CountAll
 
 Proj(?s) ::= "PROJECT" "(" Source(s) "," Cols(s) ")" -> Project
 

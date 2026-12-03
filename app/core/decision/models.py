@@ -127,3 +127,36 @@ class ManualDecisionModel(DecisionModel):
                 return a
         raise TransitionError(f"choix manuel « {wanted} » non disponible (disponibles : "
                               f"{', '.join(a.id for a in actions)})")
+
+
+class ProductDecisionModel(DecisionModel):
+    """Combinaison log-linéaire de modèles : p(a) ∝ Π p_i(a)^w_i, sur les seules actions autorisées.
+    Sert à combiner règles et modèle de décision appris (« rules + reader »). Pas de calibration propre : aucune
+    abstention n'est déclarée (celle du lecteur ne s'applique pas à la distribution combinée)."""
+
+    conditioned = True
+
+    def __init__(self, parts: Sequence[tuple[DecisionModel, float]], greedy: bool = True, seed: int | None = None):
+        self.parts = list(parts)
+        self.greedy = greedy
+        self._rng = random.Random(seed)
+        self.name = "+".join(getattr(m, "name", "?") for m, _ in self.parts)
+
+    def distribution(self, state: State, available_actions: Sequence[Action]) -> list[float] | None:
+        actions = _require(available_actions)
+        logp = [0.0] * len(actions)
+        for model, w in self.parts:
+            d = model.distribution(state, actions) or [1 / len(actions)] * len(actions)
+            for i, p in enumerate(d):
+                logp[i] += w * math.log(max(p, 1e-12))
+        m = max(logp)
+        return normalize([math.exp(x - m) for x in logp])
+
+    def select(self, state: State, available_actions: Sequence[Action]) -> Action:
+        actions = _require(available_actions)
+        if len(actions) == 1:
+            return actions[0]
+        p = self.distribution(state, actions) or []
+        if self.greedy:
+            return actions[max(range(len(actions)), key=lambda i: p[i])]
+        return self._rng.choices(actions, weights=p, k=1)[0]
