@@ -2,5 +2,15 @@
 __pycache__/
 .pytest_cache/
 neurosymbolic_benchmark/
-data/
+# données : seuls la configuration, le résumé, la sortie de l'évaluateur officiel et les prédictions de chaque run
+# sont versionnés (contexte des expériences) ; bases, modèles et enregistrements par exemple (lourds) restent locaux
+data/*
+!data/experiments/
+data/experiments/*
+!data/experiments/runs/
+data/experiments/runs/*/*
+!data/experiments/runs/*/config.json
+!data/experiments/runs/*/summary.json
+!data/experiments/runs/*/official.json
+!data/experiments/runs/*/pred.txt
 external_benchmarks/

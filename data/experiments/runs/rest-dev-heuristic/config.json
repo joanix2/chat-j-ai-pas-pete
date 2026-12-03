@@ -1,0 +1,59 @@
+{
+ "run_id": "rest-dev-heuristic",
+ "config": {
+  "dataset": "spider",
+  "split": "dev",
+  "engine": "heuristic",
+  "engine_params": {},
+  "limit": 0,
+  "offset": 0,
+  "stride": 1,
+  "db_ids": [],
+  "hardness": [],
+  "tiers": [],
+  "ids": [],
+  "grammars": [
+   "relational_input"
+  ],
+  "value_sample": 200,
+  "test_suite": false,
+  "official_report": true,
+  "oracle": false,
+  "oracle_budget": 3000,
+  "final": false,
+  "hypothesis": "Re-mesure de latence machine au repos (code H1+H2+H3)",
+  "notes": "",
+  "seed": 0
+ },
+ "code": {
+  "commit": "",
+  "dirty": [],
+  "tree_hash": "e1575b2b2d0cb54c",
+  "root": "/tmp/claude-1000/-home-joan-Documents-Grammar-Playground/72ebe6a5-517e-4722-9e66-1a1c3a963953/scratchpad/snap_rest"
+ },
+ "grammar_hash": {
+  "relational_input": "1bf2b5c39938"
+ },
+ "engine": {
+  "name": "heuristic",
+  "label": "Règles syntaxiques et symboliques",
+  "family": "symbolic",
+  "decision_model": "heuristic",
+  "conditioned": true,
+  "defaults": {
+   "greedy": true,
+   "samples": 6
+  }
+ },
+ "n_examples": 1034,
+ "supported_tiers": [
+  "current",
+  "sort_limit"
+ ],
+ "started": "2026-12-03T04:05:19.959100+00:00",
+ "status": "done",
+ "finished": "2026-12-03T04:06:18.517270+00:00",
+ "elapsed_s": 58.56,
+ "max_rss_mb": 670.6,
+ "n_done": 1034
+}

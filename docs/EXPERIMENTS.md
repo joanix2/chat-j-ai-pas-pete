@@ -160,7 +160,7 @@ machine : à comparer entre elles avec prudence (voir la re-mesure au repos plus
 - *Run échoué* : `v1-s5-llm-lfm2_350m` a échoué sur les 207 exemples (`llama_decode returned -1`). LFM2 a des couches
   récurrentes, dont llama.cpp ne sait pas tronquer l'état à un préfixe, alors que le moteur réutilise le cache KV
   sur le plus long préfixe commun. Corrigé (`LLMScorer._eval` : cache vidé et réutilisation désactivée pour ces
-  modèles) ; relancé sous `v1b-s5-llm-lfm2_350m`.
+  modèles) ; relancé sous `v1b-s5-llm-lfm2_350m`, puis **interrompu** volontairement (contrôle peu utile, ~34 s par question, CPU nécessaire ailleurs) : ce run est incomplet et ne doit pas être utilisé.
 
 ## H1 — ORDER BY / LIMIT
 

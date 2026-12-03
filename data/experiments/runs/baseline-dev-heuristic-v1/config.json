@@ -1,0 +1,60 @@
+{
+ "run_id": "baseline-dev-heuristic-v1",
+ "config": {
+  "dataset": "spider",
+  "split": "dev",
+  "engine": "heuristic",
+  "engine_params": {},
+  "limit": 0,
+  "offset": 0,
+  "db_ids": [],
+  "hardness": [],
+  "tiers": [],
+  "ids": [],
+  "grammars": [
+   "relational_input"
+  ],
+  "value_sample": 200,
+  "test_suite": false,
+  "official_report": true,
+  "final": false,
+  "hypothesis": "Baseline : moteur à règles, grammaire relational_input inchangée",
+  "notes": "",
+  "seed": 0
+ },
+ "code": {
+  "commit": "0e3a774ccb8c71e5f82303c1d685065e0a51132f",
+  "dirty": [
+   "gitignore",
+   "app/config.py",
+   "app/benchmarks/datasets/",
+   "app/benchmarks/engines.py",
+   "app/benchmarks/official_eval.py",
+   "app/benchmarks/runner.py",
+   "app/benchmarks/sql_compare.py",
+   "app/benchmarks/sql_coverage.py",
+   "tests/test_spider_coverage.py"
+  ]
+ },
+ "grammar_hash": {
+  "relational_input": "99833a2ad214"
+ },
+ "engine": {
+  "name": "heuristic",
+  "label": "Règles syntaxiques et symboliques",
+  "family": "symbolic",
+  "decision_model": "heuristic",
+  "conditioned": true,
+  "defaults": {
+   "greedy": true,
+   "samples": 6
+  }
+ },
+ "n_examples": 1034,
+ "started": "2026-12-02T22:04:36.071741+00:00",
+ "status": "done",
+ "finished": "2026-12-02T22:05:28.363866+00:00",
+ "elapsed_s": 52.29,
+ "max_rss_mb": 667.8,
+ "n_done": 1034
+}

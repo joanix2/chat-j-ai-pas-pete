@@ -1,0 +1,56 @@
+{
+ "run_id": "v1-dev-llmsqlc-coder1.5b",
+ "config": {
+  "dataset": "spider",
+  "split": "dev",
+  "engine": "llm_sql_constrained",
+  "engine_params": {
+   "model": "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"
+  },
+  "limit": 0,
+  "offset": 0,
+  "stride": 1,
+  "db_ids": [],
+  "hardness": [],
+  "tiers": [],
+  "ids": [],
+  "grammars": [
+   "relational_input"
+  ],
+  "value_sample": 200,
+  "test_suite": false,
+  "official_report": true,
+  "oracle": false,
+  "oracle_budget": 3000,
+  "final": false,
+  "hypothesis": "Campagne v1 : mesure initiale, aucune modification du système",
+  "notes": "",
+  "seed": 0
+ },
+ "code": {
+  "commit": "",
+  "dirty": [],
+  "tree_hash": "b1cf1f81388486bc",
+  "root": "/tmp/claude-1000/-home-joan-Documents-Grammar-Playground/72ebe6a5-517e-4722-9e66-1a1c3a963953/scratchpad/snap_v1"
+ },
+ "grammar_hash": {
+  "relational_input": "99833a2ad214"
+ },
+ "engine": {
+  "name": "llm_sql_constrained",
+  "label": "LLM -> SQL contraint par grammaire (inspiré de PICARD)",
+  "family": "baseline",
+  "decision_model": null,
+  "conditioned": true,
+  "defaults": {
+   "model": "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"
+  }
+ },
+ "n_examples": 1034,
+ "started": "2026-12-03T00:56:17.135858+00:00",
+ "status": "done",
+ "finished": "2026-12-03T02:19:17.582391+00:00",
+ "elapsed_s": 4980.45,
+ "max_rss_mb": 2263.1,
+ "n_done": 1034
+}

@@ -1,0 +1,104 @@
+SELECT COUNT(singer.Singer_ID) FROM singer
+SELECT singer.Country, COUNT(singer.Country) FROM singer GROUP BY singer.Country
+SELECT COUNT(concert.concert_ID) FROM concert WHERE concert.concert_ID = 2014 AND concert.concert_ID = 2015
+SELECT DISTINCT singer.Country, singer.Age FROM singer WHERE singer.Singer_ID < 30 AND singer.Singer_ID > 40
+SELECT singer.Country FROM singer WHERE singer.Country = 'Hey'
+SELECT DISTINCT Pets.weight FROM Pets
+SELECT Student.Fname FROM Student INNER JOIN Has_Pet ON Student.StuID = Has_Pet.StuID INNER JOIN Pets ON Has_Pet.PetID = Pets.PetID
+SELECT Pets.weight FROM Pets WHERE Pets.pet_age = 1
+SELECT COUNT(Student.LName) FROM Student
+SELECT DISTINCT countries.Continent FROM countries
+SELECT DISTINCT car_makers.Maker FROM car_makers WHERE car_makers.Id = 1970
+SELECT COUNT(car_makers.Maker) FROM car_makers
+SELECT MIN(cars_data.Weight) FROM cars_data WHERE cars_data.Weight = 8 AND cars_data.Weight = 1974
+SELECT * FROM countries WHERE countries.Continent >= 3 AND countries.CountryName = 'European'
+SELECT MAX(cars_data.Accelerate) FROM cars_data
+SELECT DISTINCT car_makers.Maker FROM car_makers WHERE car_makers.Id > 3
+SELECT COUNT(cars_data.Accelerate) FROM cars_data WHERE cars_data.Accelerate = 1
+SELECT MAX(cars_data.Cylinders) FROM cars_data WHERE cars_data.Cylinders = 8 AND cars_data.Cylinders = 1980
+SELECT DISTINCT airlines.Country FROM airlines
+SELECT COUNT(airports.AirportCode) FROM airports
+SELECT * FROM airports
+SELECT COUNT(flights.SourceAirport) FROM flights
+SELECT COUNT(flights.SourceAirport) FROM flights
+SELECT DISTINCT flights.Airline FROM flights
+SELECT * FROM airlines WHERE airlines.Abbreviation = 'CVO'
+SELECT flights.FlightNo FROM flights
+SELECT COUNT(employee.Name) FROM employee
+SELECT COUNT(shop.Number_products) FROM shop
+SELECT MAX(employee.Name) FROM employee
+SELECT SUM(evaluation.Bonus) FROM evaluation
+SELECT Documents.Document_ID FROM Documents
+SELECT DISTINCT Templates.Template_ID, Documents.Template_ID FROM Documents INNER JOIN Templates ON Documents.Template_ID = Templates.Template_ID
+SELECT Templates.Template_ID FROM Templates
+SELECT DISTINCT Ref_Template_Types.Template_Type_Code FROM Ref_Template_Types INNER JOIN Templates ON Ref_Template_Types.Template_Type_Code = Templates.Template_Type_Code
+SELECT * FROM Documents WHERE Documents.Document_Description = 'BK'
+SELECT Ref_Template_Types.Template_Type_Description FROM Ref_Template_Types INNER JOIN Templates ON Ref_Template_Types.Template_Type_Code = Templates.Template_Type_Code
+SELECT COUNT(Documents.Document_Name) FROM Documents
+SELECT Documents.Document_ID, Paragraphs.Paragraph_ID FROM Documents INNER JOIN Paragraphs ON Documents.Document_ID = Paragraphs.Document_ID
+SELECT DISTINCT Paragraphs.Paragraph_ID, Paragraphs.Paragraph_Text FROM Documents INNER JOIN Paragraphs ON Documents.Document_ID = Paragraphs.Document_ID WHERE Paragraphs.Paragraph_Text LIKE '%Brazil%' AND Paragraphs.Paragraph_Text = 'Ireland'
+SELECT teacher.Name FROM teacher WHERE teacher.Teacher_ID = 32 AND teacher.Teacher_ID = 33
+SELECT teacher.Name, course.Course FROM teacher INNER JOIN course_arrange ON teacher.Teacher_ID = course_arrange.Teacher_ID INNER JOIN course ON course_arrange.Course_ID = course.Course_ID
+SELECT DISTINCT teacher.Name FROM teacher INNER JOIN course_arrange ON teacher.Teacher_ID = course_arrange.Teacher_ID INNER JOIN course ON course_arrange.Course_ID = course.Course_ID
+SELECT MAX(visitor.Level_of_membership) FROM visitor
+SELECT COUNT(players.first_name) FROM players
+SELECT * FROM matches
+SELECT COUNT(matches.loser_id) FROM matches WHERE (matches.tourney_date >= '2013-01-01' AND matches.tourney_date < '2014-01-01') AND (matches.tourney_date >= '2016-01-01' AND matches.tourney_date < '2017-01-01')
+SELECT DISTINCT players.country_code, players.first_name FROM players INNER JOIN rankings ON players.player_id = rankings.player_id
+SELECT AVG(players.player_id) FROM players
+SELECT rankings.ranking_date, COUNT(rankings.ranking_date) FROM rankings GROUP BY rankings.ranking_date
+SELECT DISTINCT players.hand FROM players
+SELECT DISTINCT ship.name FROM ship
+SELECT COUNT(Courses.course_name) FROM Courses
+SELECT
+SELECT * FROM Semesters
+SELECT * FROM Students
+SELECT DISTINCT Students.last_name FROM Degree_Programs INNER JOIN Student_Enrolment ON Degree_Programs.degree_program_id = Student_Enrolment.degree_program_id INNER JOIN Students ON Student_Enrolment.student_id = Students.student_id INNER JOIN Addresses ON Students.permanent_address_id = Addresses.address_id
+SELECT DISTINCT Students.permanent_address_id FROM Students WHERE Students.current_address_id <> 1
+SELECT * FROM Transcripts
+SELECT * FROM Students
+SELECT DISTINCT Cartoon.Written_by FROM Cartoon
+SELECT TV_Channel.Content FROM TV_Channel
+SELECT TV_Channel.series_name FROM TV_Channel INNER JOIN Cartoon ON TV_Channel.id = Cartoon.Channel WHERE TV_Channel.series_name = 'The Rise of the Blue Beetle'
+SELECT TV_series.Episode FROM TV_series
+SELECT Cartoon.Channel FROM Cartoon
+SELECT DISTINCT TV_Channel.Country FROM TV_Channel WHERE TV_Channel.Language <> 'English'
+SELECT poker_player.Earnings FROM poker_player
+SELECT * FROM poker_player
+SELECT AVG(poker_player.People_ID) FROM poker_player WHERE poker_player.People_ID = 200
+SELECT people.Birth_Date, people.Name FROM people
+SELECT MAX(AREA_CODE_STATE.area_code) FROM AREA_CODE_STATE
+SELECT DISTINCT AREA_CODE_STATE.area_code FROM CONTESTANTS INNER JOIN VOTES ON CONTESTANTS.contestant_number = VOTES.contestant_number INNER JOIN AREA_CODE_STATE ON VOTES.state = AREA_CODE_STATE.state
+SELECT DISTINCT country.Region FROM city INNER JOIN country ON city.CountryCode = country.Code
+SELECT DISTINCT country.Name FROM country WHERE country.Continent = 'Asia'
+SELECT AVG(city.Population) FROM city WHERE city.CountryCode = 'AND'
+SELECT DISTINCT countrylanguage.Language FROM countrylanguage INNER JOIN country ON countrylanguage.CountryCode = country.Code
+SELECT DISTINCT country.Continent FROM country INNER JOIN city ON country.Code = city.CountryCode
+SELECT MAX(city.CountryCode) FROM city WHERE city.CountryCode = 'English'
+SELECT DISTINCT countrylanguage.IsOfficial, countrylanguage.Language FROM countrylanguage INNER JOIN country ON countrylanguage.CountryCode = country.Code INNER JOIN city ON country.Code = city.CountryCode
+SELECT DISTINCT country.Code, city.CountryCode FROM countrylanguage INNER JOIN country ON countrylanguage.CountryCode = country.Code INNER JOIN city ON country.Code = city.CountryCode
+SELECT country.Population, city.Name FROM country INNER JOIN city ON country.Code = city.CountryCode
+SELECT country.Name, city.Name FROM country INNER JOIN city ON country.Code = city.CountryCode
+SELECT AVG(country.SurfaceArea) FROM country WHERE country.SurfaceArea > 3000 AND country.Continent = 'North America'
+SELECT DISTINCT country.Code FROM city INNER JOIN country ON city.CountryCode = country.Code INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE country.Code = 'Spanish' AND city.CountryCode = 'ARE'
+SELECT AVG("show".Performance_ID) FROM "show"
+SELECT conductor.Name, orchestra.Orchestra FROM conductor INNER JOIN orchestra ON conductor.Conductor_ID = orchestra.Conductor_ID
+SELECT DISTINCT orchestra.Orchestra FROM orchestra
+SELECT DISTINCT orchestra.Orchestra FROM orchestra INNER JOIN performance ON orchestra.Orchestra_ID = performance.Orchestra_ID INNER JOIN "show" ON performance.Performance_ID = "show".Performance_ID
+SELECT Highschooler.name FROM Highschooler
+SELECT DISTINCT Highschooler.grade FROM Highschooler WHERE Highschooler.grade >= 4
+SELECT Highschooler.name FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.friend_id
+SELECT Highschooler.name FROM Likes INNER JOIN Highschooler ON Likes.student_id = Highschooler.ID INNER JOIN Friend ON Highschooler.ID = Friend.friend_id
+SELECT Highschooler.name FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.friend_id WHERE Highschooler.grade > 2
+SELECT AVG(Treatments.dog_id) FROM Treatments
+SELECT DISTINCT Owners.last_name, Dogs.name FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id
+SELECT SUM(Dogs.owner_id) FROM Dogs
+SELECT Owners.last_name, Owners.first_name FROM Sizes INNER JOIN Dogs ON Sizes.size_code = Dogs.size_code INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id
+SELECT Owners.last_name FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id
+SELECT DISTINCT Professionals.city FROM Professionals WHERE Professionals.city LIKE '%West%'
+SELECT COUNT(Owners.owner_id) FROM Owners
+SELECT
+SELECT COUNT(singer.Singer_ID) FROM singer
+SELECT singer.Name FROM singer
+SELECT DISTINCT singer.Name FROM singer INNER JOIN song ON singer.Singer_ID = song.Singer_ID WHERE song.Singer_ID > 300000
+SELECT

@@ -1,0 +1,62 @@
+{
+ "run_id": "h1-dev-heuristic-sortlimit",
+ "config": {
+  "dataset": "spider",
+  "split": "dev",
+  "engine": "heuristic",
+  "engine_params": {},
+  "limit": 0,
+  "offset": 0,
+  "stride": 1,
+  "db_ids": [],
+  "hardness": [],
+  "tiers": [],
+  "ids": [],
+  "grammars": [
+   "relational_input"
+  ],
+  "value_sample": 200,
+  "test_suite": false,
+  "official_report": true,
+  "oracle": true,
+  "oracle_budget": 3000,
+  "final": false,
+  "hypothesis": "H1 : ajouter ORDER BY / LIMIT (superlatifs, ordre explicite, top N) à la grammaire des questions ; plafond DSL +16 pts",
+  "notes": "",
+  "seed": 0
+ },
+ "code": {
+  "commit": "",
+  "dirty": [],
+  "tree_hash": "22d8e1988a01ae10",
+  "root": "/tmp/claude-1000/-home-joan-Documents-Grammar-Playground/72ebe6a5-517e-4722-9e66-1a1c3a963953/scratchpad/snap_h1"
+ },
+ "grammar_hash": {
+  "relational_input": "a5637df2bb62"
+ },
+ "engine": {
+  "name": "heuristic",
+  "label": "Règles syntaxiques et symboliques",
+  "family": "symbolic",
+  "decision_model": "heuristic",
+  "conditioned": true,
+  "defaults": {
+   "greedy": true,
+   "samples": 6
+  }
+ },
+ "n_examples": 1034,
+ "started": "2026-12-02T22:41:28.741257+00:00",
+ "status": "done",
+ "finished": "2026-12-02T23:27:46.749980+00:00",
+ "elapsed_s": 2778.01,
+ "max_rss_mb": 717.8,
+ "n_done": 1034,
+ "supported_tiers": [
+  "current",
+  "sort_limit"
+ ],
+ "resummarized": [
+  "2026-12-02T23:27:59.764832+00:00"
+ ]
+}

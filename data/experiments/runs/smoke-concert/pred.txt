@@ -1,0 +1,45 @@
+SELECT COUNT(*) FROM singer
+SELECT SUM(singer.Age) FROM singer
+SELECT singer.Age, singer.Name FROM singer
+SELECT singer.Age, singer.Name FROM singer
+SELECT AVG(singer.Age) FROM singer WHERE singer.Country = 'France'
+SELECT AVG(singer.Age) FROM singer WHERE singer.Name = 'French'
+SELECT singer.Name, concert.Year FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID
+SELECT singer.Name, concert.Year FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID
+SELECT DISTINCT singer.Country FROM singer WHERE singer.Age > 20
+SELECT singer.Country FROM singer WHERE singer.Age > 20
+SELECT singer.Country, COUNT(*) FROM singer GROUP BY singer.Country
+SELECT singer.Country, COUNT(*) FROM singer GROUP BY singer.Country
+SELECT singer.Song_Name, AVG(singer.Age) FROM singer GROUP BY singer.Song_Name
+SELECT singer.Song_Name, AVG(singer.Age) FROM singer GROUP BY singer.Song_Name
+SELECT stadium.Location, stadium.Name FROM stadium WHERE stadium.Capacity BETWEEN 5000 AND 10000
+SELECT * FROM stadium WHERE stadium.Capacity BETWEEN 5000 AND 10000
+SELECT AVG(stadium.Capacity) FROM stadium
+SELECT AVG(stadium.Capacity) FROM stadium
+SELECT AVG(stadium.Capacity) FROM stadium
+SELECT AVG(stadium.Capacity) FROM stadium
+SELECT COUNT(concert.Year) FROM concert WHERE concert.concert_ID = 2015 OR concert.concert_ID = 2014
+SELECT COUNT(*) FROM concert WHERE concert.concert_ID = 2015 OR concert.concert_ID = 2014
+SELECT stadium.Name, COUNT(stadium.Location) FROM concert INNER JOIN stadium ON concert.Stadium_ID = stadium.Stadium_ID GROUP BY stadium.Name
+SELECT COUNT(*) FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID
+SELECT COUNT(*) FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID WHERE stadium.Capacity = 2014
+SELECT stadium.Name, stadium.Capacity FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID WHERE stadium.Capacity = 2013
+SELECT COUNT(concert.Year) FROM concert
+SELECT concert.Year FROM concert
+SELECT stadium.Name FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID
+SELECT stadium.Name FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID
+SELECT singer.Country FROM singer WHERE singer.Age < 30 AND singer.Age > 40
+SELECT stadium.Name FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID WHERE stadium.Highest = 2014
+SELECT stadium.Name FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID WHERE stadium.Highest = 2014
+SELECT singer.Name FROM concert INNER JOIN singer_in_concert ON concert.concert_ID = singer_in_concert.concert_ID INNER JOIN singer ON singer_in_concert.Singer_ID = singer.Singer_ID
+SELECT singer.Name FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID
+SELECT singer.Name, COUNT(singer.Song_release_year) FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID GROUP BY singer.Name
+SELECT singer.Name, COUNT(concert.Theme) FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID GROUP BY singer.Name
+SELECT * FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID WHERE singer.Age = 2014
+SELECT singer.Name FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID WHERE singer.Age = 2014
+SELECT singer.Name FROM singer WHERE singer.Name = 'Hey'
+SELECT singer.Name, singer.Country FROM singer WHERE singer.Name = 'Hey'
+SELECT stadium.Name, stadium.Location FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID WHERE stadium.Capacity = 2014 AND stadium.Capacity = 2015
+SELECT stadium.Name, stadium.Location FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID WHERE stadium.Highest = 2014 AND stadium.Average = 2015
+SELECT MAX(stadium.Capacity) FROM concert INNER JOIN stadium ON concert.Stadium_ID = stadium.Stadium_ID
+SELECT MAX(stadium.Capacity) FROM concert INNER JOIN stadium ON concert.Stadium_ID = stadium.Stadium_ID

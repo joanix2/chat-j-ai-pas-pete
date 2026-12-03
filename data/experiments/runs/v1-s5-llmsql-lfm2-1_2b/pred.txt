@@ -1,0 +1,207 @@
+SELECT COUNT(*) FROM singer
+SELECT AVG(age) FROM singer WHERE country = 'France'
+SELECT country, COUNT(DISTINCT Singer_ID) FROM singer JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID JOIN concert ON concert.Stadium_ID = singer_in_concert.concert_ID GROUP BY country
+SELECT Stadium_Location, Name FROM stadium WHERE Capacity BETWEEN 5000 AND 10000
+SELECT COUNT(*) FROM concert WHERE Year = 2014 OR Year = 2015
+SELECT concert_name, capacity FROM concert WHERE Year >= 2013 ORDER BY capacity DESC LIMIT 1
+SELECT DISTINCT s.Country FROM singer AS s JOIN singer_in_concert AS si ON s.Singer_ID = si.Singer_ID WHERE s.Age > 40 AND s.Age < 30
+SELECT singer.Name, COUNT(DISTINCT concert.concert_ID) FROM singer LEFT JOIN singer_in_concert AS sic ON singer.Singer_ID = sic.Singer_ID GROUP BY singer.Name
+SELECT singer.Name, singer.Country FROM singer JOIN singer_in_concert ON singer.concert_ID = singer_in_concert.Singer_ID WHERE singer_in_concert.Song_Name LIKE '%Hey%' ORDER BY singer.Name
+SELECT COUNT(*) FROM Has_Pet JOIN Pets ON Has_Pet.StuID = Pets.PetID WHERE Pets.weight > 10
+SELECT MAX(weight), pet_type FROM Pets
+SELECT COUNT(DISTINCT Pets.PetType) FROM Student AS STUID JOIN Has_Pet ON STUID = Has_Pet.StuID JOIN Pets ON Has_Pet.PetID = Pets.PetID
+SELECT DISTINCT S.LName FROM Student AS S JOIN Has_Pet AS HP ON S.StuID = HP.StuID JOIN Pets AS P ON HP.PetID = P.PetID WHERE EXISTS(SELECT 1 FROM Pets WHERE P.StuID = S.StuID AND P.PetType = 'Cat') AND EXISTS(SELECT 1 FROM Pets WHERE P.StuID = S.StuID AND P.PetType = 'Dog')
+SELECT DISTINCT S.LName, S.Age FROM Student AS S JOIN Has_Pet AS HP ON S.StuID = HP.StuID WHERE S.FName = 'John' AND HP.PetID IN (SELECT PetID FROM Pets WHERE PetType = 'Dog') AND NOT EXISTS(SELECT 1 FROM Pets WHERE PetType = 'Cat')
+SELECT p.PetID, p.PetType, p.weight FROM Pets AS p JOIN Has_Pet AS hp ON p.StuID = hp.StuID WHERE p.Age > 1
+SELECT s.LName, s.Age FROM Student AS s JOIN Has_Pet AS hp ON s.StuID = hp.StuID JOIN Pets AS p ON hp.PetID = p.PetID WHERE EXISTS(SELECT 1 FROM Pets AS p2 WHERE p2.PetID = s.StuID)
+SELECT S.StuID, COUNT(DISTINCT P.PetID) FROM Student AS S JOIN Has_Pet AS HP ON S.StuID = HP.StuID JOIN Pets AS P ON HP.PetID = P.PetID GROUP BY S.StuID
+SELECT AVG(S.age) FROM Student AS S WHERE S.Advisor IS NULL AND NOT EXISTS(SELECT 1 FROM Pets AS P WHERE P.StuID = S.StuID)
+SELECT c.ContId, c.Continent, COUNT(DISTINCT c.CountryId) FROM continents AS c GROUP BY c.ContId, c.Continent
+SELECT MIN(Model) FROM car_names WHERE Horsepower = ?
+SELECT DISTINCT c.Maker FROM car_makers AS c JOIN car_names AS m ON c.Maker = m.Maker WHERE m.MakeName LIKE '%1970%'
+SELECT c.Continent, COUNT(DISTINCT cm.Id) FROM continents AS c JOIN car_makers AS cm ON c.Continent = cm.Continent GROUP BY c.Continent
+SELECT COUNT(DISTINCT c.Make) FROM car_makers AS c JOIN model_list AS ml ON c.Maker = ml.Maker GROUP BY c.Maker
+SELECT COUNT(*) FROM car_list
+SELECT MIN(Weight) FROM car_names WHERE Cylinders = 8 AND Year = 1974
+SELECT COUNT(*) FROM cars_data WHERE Horsepower > 150
+SELECT c.CountryName FROM continents AS c JOIN car_makers AS cm ON c.Continent = cm.Continent JOIN car_maker_md AS cmm ON cm = car_maker_md.Maker WHERE c.CountryName IN (SELECT CountryName FROM car_maker_md GROUP BY CountryName HAVING COUNT(*) >= 3) ORDER BY c.CountryName ASC
+SELECT AVG(C.horsepower) FROM car_names AS m WHERE m.Make = (SELECT Maker FROM car_makers WHERE Id = 1) AND m.Year < 1980
+SELECT MAX(accelerate) FROM car_names
+SELECT COUNT(*) FROM car_makers WHERE Year = 1980
+SELECT COUNT(*) FROM car_makers WHERE COUNT(ModelId) > 3 AND Maker LIKE '%Model%' ORDER BY MakerCount DESC
+SELECT MAX(C.Accelerate) FROM car_names AS C JOIN car_makers AS M ON C.Maker = M.FullName JOIN model_list AS ML ON C.Make = ML.Model JOIN cars_data AS CD ON C.MakeId = CD.MakeId WHERE ML.Year = 2018 ORDER BY MAX(C.Accelerate) DESC
+SELECT COUNT(*) FROM car_names WHERE Accelerate > MAX(Accelerate) ORDER BY Accelerate DESC LIMIT 1
+SELECT MAX (Model) FROM car_names WHERE Edispl = (SELECT Edispl FROM car_names WHERE Make = (SELECT Maker FROM car_makers WHERE Id = (SELECT Id FROM cars_data WHERE Model = (SELECT Make FROM car_names WHERE Edispl = (SELECT Edispl FROM car_names WHERE Make = (SELECT Maker FROM car_makers WHERE Id = (SELECT Id FROM cars_data WHERE Model = (SELECT Make FROM car_names WHERE Edispl = (SELECT Edispl FROM car_names WHERE Make = (SELECT Maker FROM car_makers WHERE Id = (SELECT Id FROM cars_data WHERE Model = (SELECT Make FROM car_names WHERE Edispl = (SELECT Edispl FROM car_names WHERE Make = (SELECT Maker FROM car_makers WHERE Id = (
+SELECT MAX(ModelList.MPG) FROM car_names JOIN model_list ON car_names.Make = model_list.Maker JOIN continents ON model_list.Model.Country = continents.Countinent WHERE model_list.Make AND continents.Countinent <= 8 AND years_before_1980 = 0 ORDER BY max_mpg DESC
+SELECT DISTINCT m.Id, m.Make FROM car_makers AS m WHERE COUNT(DISTINCT c.Make) >= 2 AND COUNT(DISTINCT c.Make) > 3 ORDER BY m.Id ASC
+SELECT DISTINCT Country FROM airlines WHERE Airline = 'Jetblue Airways'
+SELECT airports.AirportCode, airports.AirportName FROM airports JOIN flights ON airports.AirportCode = flights.DestAirport WHERE flights.Airline = 1 AND airports.City = 'Anthony'
+SELECT COUNT(DISTINCT AirportCode) FROM airports
+SELECT COUNT(*) FROM airlines WHERE Country = 'USA'
+SELECT airports.AirportName FROM airports JOIN flights ON airports.AirportCode = flights.AirportCode WHERE flights.SourceAirport = 'AKO' ORDER BY airports.AirportCode ASC
+SELECT COUNT(DISTINCT f.DestAirport) FROM flights AS f WHERE f.DestAirport = 'ATO'
+SELECT COUNT(*) FROM flights WHERE SourceAirport = 'Aberdeen'
+SELECT COUNT(*) FROM flights WHERE Airline = 'United Airlines' AND SourceAirport = 'ASY'
+SELECT COUNT(*) FROM flights WHERE SourceAirport = 'Aberdeen' AND Airline = 'United Airlines'
+SELECT MAX(AirportCode) FROM flights ORDER BY COUNT(*) DESC
+SELECT MAX(Airline) FROM flights ORDER BY COUNT(*) DESC
+SELECT DISTINCT A.uid FROM airlines AS A JOIN flights AS F ON A.uid = F.Airline WHERE F.DestAirport = 'AHD'
+SELECT a.Airline FROM airlines AS a JOIN flights AS f ON a.uid = f.SourceAirport WHERE a.Airline = 'CVO' AND f.AirportCode <> 'APG'
+SELECT DISTINCT flight_no FROM flights WHERE Airline = 'United Airlines'
+SELECT DISTINCT f.FlightNo FROM flights AS f JOIN airports AS a ON f.DestAirport = a.AirportCode WHERE a.City = 'APG'
+SELECT COUNT(*) AS flight_count FROM flights WHERE Airline = ? AND City = 'Aberdeen' OR SELECT COUNT(*) AS flight_count FROM flights WHERE Airline = ? AND City = 'Abilene'
+SELECT COUNT(*) FROM employee
+SELECT DISTINCT city FROM employee WHERE Age < 30 GROUP BY city HAVING COUNT(DISTINCT Employee_ID) > 1
+SELECT MAX(Shop_District), DISTINCT MAX(Manager_Name) FROM shop JOIN hiring ON shop.Shop_ID = hiring.Shop_ID JOIN evaluation ON hiring.Employee_ID = employee.Employee_ID WHERE SHIPPING_DISTANCE = (   SELECT MAX(LOCATION)   FROM shop )
+SELECT shop.Name FROM shop JOIN hiring ON shop.Shop_ID = hiring.Shop_ID GROUP BY shop HAVING SUM(hiring.Number_products) > AVG(hiring.Number_products)
+SELECT MAX(e.Bonus) FROM employee AS e JOIN hiring AS h ON e.Employee_ID = h.Employee_ID JOIN evaluation AS ea ON e.Employee_ID = ea.Employee_ID WHERE h.Shop_ID = 1 AND h.Is_full_time = 1
+SELECT DISTINCT shop.Name FROM shop LEFT JOIN hiring ON shop.Shop_ID = hiring.Shop_ID WHERE hiring.Employee_ID IS NULL
+SELECT SUM(Bonus) FROM evaluation JOIN hiring ON hiring.Shop_ID = employee.Shop_ID JOIN employee ON employee.Employee_ID = hiring.Employee_ID WHERE NOT Year_awarded IS NULL
+SELECT COUNT(DISTINCT shop.Location) FROM shop
+SELECT DISTINCT D.Document_Name, D.Document_Description FROM Documents AS D JOIN Templates AS T ON D.Template_ID = T.Template_ID WHERE NOT D.Template_ID IS NULL
+SELECT COUNT(DISTINCT T.Template_Type_Code) FROM Documents AS D JOIN Templates AS T ON D.Template_ID = T.Template_Type_Code
+SELECT DISTINCT Template_Type_Code FROM Templates
+SELECT t.Template_Type_Code, t.Template_Type_Description FROM Ref_Template_Types AS t JOIN Templates AS d ON t.Template_Type_Code = d.Template_Type_Code WHERE d.Template_ID IS NULL
+SELECT Template_Type_Code, Version_Number, Template_Type_Description FROM Ref_Template_Types
+SELECT COUNT(*) FROM Ref_Template_Types WHERE Template_Type_Code = 'CV'
+SELECT DISTINCT Template_Type_Code FROM Ref_Template_Types
+SELECT MIN(Version_Number), MIN(Template_Type_Code) FROM Templates
+SELECT DISTINCT D.Name FROM Documents AS D JOIN Templates AS T ON D.Template_ID = T.Template_ID WHERE T.Template_Type_Code = 'BK'
+SELECT DISTINCT Template_Type_Code FROM Templates WHERE NOT Template_Type_Code IN (SELECT Document_Name FROM Documents)
+SELECT Ref_Template_Types.Template_Type_Description FROM Templates WHERE Template_Type_Code = AD
+SELECT DISTINCT t.Template_Type_Code FROM Ref_Template_Types AS t JOIN Templates AS t2 ON t.Template_Type_Code = t2.Template_Type_Code WHERE t2.Template_Type_Description = 'Presentation'
+SELECT COUNT(*) FROM Documents JOIN Paragraphs ON Documents.Document_ID = Paragraphs.Document_ID WHERE Documents.Document_Name = 'Summer Show'
+SELECT p.Paragraph_Text FROM Documents AS d JOIN Paragraphs AS p ON d.Document_ID = p.Document_ID WHERE d.Document_Name = 'Customer reviews'
+SELECT DISTINCT d.Document_Name, p.Paragraph_Text FROM Documents AS d JOIN Paragraphs AS p ON d.Document_ID = p.Document_ID
+SELECT MIN(Document_ID) FROM Documents JOIN Paragraphs ON Documents.Document_ID = Paragraphs.Document_ID WHERE Documents.Template_ID = (SELECT Template_Type_Code FROM Templates WHERE Template_Type_Code = 'TEMPLATE_CODE_1')
+SELECT DISTINCT D.Document_ID FROM Templates WHERE Template_Details LIKE '%Brazil%' AND Template_Details LIKE '%Ireland%'
+SELECT t.Name, t.Hometown FROM teacher AS t JOIN course_arrange AS ca ON t.Teacher_ID = ca.Teacher_ID WHERE ca.Course_ID IN (SELECT Course_ID FROM course)
+SELECT t.Name FROM teacher AS t JOIN course_arrange AS ca ON t.Teacher_ID = ca.Teacher_ID WHERE ca.Grade IN (32, 33)
+SELECT DISTINCT teacher.hometown FROM teacher JOIN course_arrange ON teacher.Course_ID = course_arrange.Course_ID ORDER BY COUNT(DISTINCT teacher.hometown) DESC
+SELECT t.Name, ca.Grade, ca.Course_Text FROM teacher AS t JOIN course_arrange AS ca ON t.Teacher_ID = ca.Teacher_ID JOIN course AS c ON ca.Course_ID = c.Course_ID
+SELECT t.Name, COUNT(c.Course_ID) FROM teacher AS t JOIN course_arrange AS ca ON t.Teacher_ID = ca.Teacher_ID GROUP BY t.Name
+SELECT DISTINCT t.Name FROM teacher AS t JOIN course_arrange AS ca ON t.Teacher_ID = ca.Teacher_ID WHERE NOT ca.Course_ID IN (SELECT Course_ID FROM course_arrange)
+SELECT MAX(Museum_ID), Name FROM museum JOIN (SELECT Museum_ID, COUNT(*) FROM museum GROUP BY Museum_ID) AS StaffCounts ON Museum_ID = StaffCounts.Museum_ID WHERE StaffCounts.Staff_Count = (SELECT COUNT(*) FROM museum WHERE Museum_ID = (SELECT Museum_ID FROM museum WHERE Visitor_ID = (SELECT ID FROM visit WHERE Total_spent > (SELECT Total_spent / Num_of_Ticket * 100 FROM visit))))
+SELECT MAX(Total_spent) FROM visit JOIN museum ON visit.Museum_ID = museum.Museum_ID WHERE Total_spent > (SELECT SUM(Total_spent) FROM visit WHERE Museum_ID = (SELECT Museum_ID FROM visit GROUP BY Museum_ID ORDER BY SUM(Total_spent) DESC LIMIT 1))
+SELECT SUM(Total_spent) FROM visitor WHERE Level_of_membership = 1
+SELECT COUNT(*) FROM players
+SELECT AVG(loser_entry), AVG(winner_entry) FROM matches JOIN rankings ON matches.loser_rank_points + rankings.player_id = players.player_id
+SELECT MAX(loser_rank_points) FROM matches JOIN players ON matches.loser_hand = players.loser_ht JOIN players ON matches.loser_id = players.loser_id WHERE players.country_code = 'USA' ORDER BY loser_rank_points DESC
+SELECT tourney_name FROM matches WHERE best_of > 10 ORDER BY tourney_date DESC LIMIT 1
+SELECT COUNT(*) FROM matches WHERE year = 2013 OR year = 2016
+SELECT first_name, last_name FROM players ORDER BY birth_date ASC
+SELECT MAX, country_code FROM players JOIN rankings ON players.player_id = rankings.player_id ORDER BY tours DESC
+SELECT r.ranking_points, r.player_id, r.ranking_date FROM rankings AS r JOIN matches AS m ON r.tours = m.tourney_id AND r.loser_id = m.loser_id JOIN players AS p ON r.player_id = p.player_id WHERE r.ranking_points = (SELECT MAX(r.ranking_points) FROM rankings AS r WHERE r.player_id = p.player_id AND r.tourney_id = 'AUS Op') ORDER BY r.ranking_date DESC, r.ranking_points DESC
+SELECT p.first_name, AVG(r.ranking_points) FROM players AS p JOIN rankings AS r ON p.player_id = r.player_id GROUP BY p.player_id
+SELECT country_code FROM players ORDER BY COUNT(player_id) DESC LIMIT 1
+SELECT r.ranking_date, COUNT(*) FROM rankings AS r JOIN tourney_level AS t ON r.tourney_level = t JOIN tourney_name AS n ON r.tourney_name = n GROUP BY r.ranking_date ORDER BY r.ranking_date ASC
+SELECT COUNT(DISTINCT m.loser_name) FROM matches AS m JOIN rankings AS r ON m.loser_id = r.player_id JOIN players AS p ON m.winner_id = p.player_id WHERE p.first_name LIKE '%lee%' AND p.last_name LIKE '%lee%' AND p.birth_date <= DATE('now', '-1 year') AND p.country_code = 'US' AND m.loser_rank_points > 0
+SELECT COUNT(DISTINCT h FROM players) AS players_per_hand_type FROM (   SELECT player_id, hand_text   FROM players ) AS player_hand_types WHERE hand_text IN ('right', 'left')
+SELECT AVG(d.injuries) FROM death AS d JOIN ship AS s ON d.caused_by_ship_id = s.id WHERE s.id IN (SELECT id FROM ship WHERE lost_in_battle = 1)
+SELECT ship.id, ship.name, SUM(death.killed) FROM ship JOIN death ON ship.id = death.caused_by_ship_id GROUP BY ship.id, ship.name ORDER BY total_injuries DESC
+SELECT ship_id, name, result, ship_name FROM battle WHERE result = 'no ships lost' AND ship_id IS NULL AND NOT latin_commander IS NULL AND NOT bulgarian_commander IS NULL AND latin_commander LIKE '%English Channel%' AND bulgarian_commander LIKE '%English Channel%'
+SELECT COUNT(*) FROM Courses
+SELECT department_name, COUNT(degree_program_id) FROM Degrees JOIN Departments ON Degrees.department_id = Departments.department_id GROUP BY Departments.department_name ORDER BY degree_count DESC
+SELECT COUNT(DISTINCT degree_program_id) FROM Degree_Programs
+SELECT DISTINCT course_name, course_id FROM Courses WHERE COUNT(section_id) <= 2
+SELECT s.semester_name, s.semester_id, COUNT(s.student_enrolment_id) FROM Semesters AS s JOIN Student_Enrolment AS EN ON s.semester_id = EN.semester_id GROUP BY s.semester_name, s.semester_id ORDER BY total_students DESC
+SELECT DISTINCT s.first_name, s.middle_name, s.last_name FROM Students AS s JOIN Student_Enrolment_enrolment AS s ON s.student_enrolment_id = s.student_enrolment_id JOIN Degree_Programs AS dp ON s.degree_program_id = dp.degree_program_id WHERE dp.degree_summary_name = 'Bachelor'
+SELECT degree_program_id, degree_summary_name FROM Student_Enrolment_Courses JOIN Degree_Programs ON Degree_Programs.degree_summary_name = Student_Enrolment_Courses.student_enrolment_id WHERE NOT Student_Enrolment_Courses.student_enrolment_id IS NULL ORDER BY COUNT(Student_Enrolment_Courses.student_enrolment_id) DESC LIMIT 1
+SELECT DISTINCT course_name FROM Courses JOIN Student_Enrolment ON Courses.course_id = Student_Enrolment.course_id JOIN Transcripts ON Student_Enrolment.transcript_id = Transcripts.transcript_id WHERE EXIST(student_enrolment_id)
+SELECT DISTINCT S.first_name, S.last_name FROM Students AS S JOIN Student_Enrolment_Courses AS SE ON S.student_enrolment_id = SE.student_enrolment_id JOIN Degree_Programs AS DP ON SE.degree_program_id = DP.degree_program_id WHERE DP.department_id = 1 AND S.last_name LIKE '%North%' AND COUNT(SELECT COUNT(*) FROM Transcripts WHERE Transcript_ID = SE.transcript_id) < 1 ORDER BY last_name
+SELECT * FROM Students ORDER BY date_first_registered ASC LIMIT 1
+SELECT DISTINCT s.first_name FROM Students AS s JOIN Student_Enrolment_enrolment AS se ON s.student_enrolment_id = se.student_enrolment_id JOIN Addresses AS ad ON se.current_address_id = ad.address_id JOIN Student_Courses AS sc ON se.student_course_id = sc.student_course_id WHERE NOT ad.address_id IS NULL AND NOT ad.city IS NULL AND NOT ad.state_province_country IS NULL AND NOT ad.other_address_details IS NULL AND NOT ad.permanent_address_id IS NULL AND NOT ad.current_address_id IS NULL AND NOT ad.date_first_registered IS NULL AND ad.d
+SELECT MIN(transcript_date) FROM Transcripts ORDER BY Transcripts.transcript_date ASC
+SELECT MAX(transcript_date) FROM Transcripts
+SELECT MAX(semester_id) FROM (SELECT semester_id, COUNT(*) FROM Student_Enrolment GROUP BY semester_id HAVING COUNT(*) > 0) AS student_counts JOIN (SELECT course_id, COUNT(*) FROM Student_Enrolment_Courses GROUP BY course_id HAVING COUNT(*) > 0) AS course_counts ON student_counts.course_id = course_counts.course_id JOIN (SELECT department_id, COUNT(*) FROM Degree_Programs GROUP BY department_id) AS department_counts ON TRUE
+SELECT * FROM Students ORDER BY last_name DESC
+SELECT DISTINCT c.Title FROM Cartoon AS c
+SELECT COUNT(DISTINCT Cartoon.id) FROM Cartoon JOIN (SELECT Cartoon_writer_name FROM Cartoon WHERE Cartoon_writer_name = Joseph_Kuhr) AS cartoons ON cartoons.Writer_name = cartoons.Cartoon_writer_name
+SELECT Country, COUNT(*) FROM TV_Channel GROUP BY Country ORDER BY Number_of_TV_Channels DESC
+SELECT TV_series.Title, TV_series.Rating, TV_series.Share FROM TV_series AS TS JOIN Cartoon AS CC ON TS.Directed_by = CC.Written_by
+SELECT Language, COUNT(*) FROM TV_Channel GROUP BY Language ORDER BY Number_of_TV_Channel ASC
+SELECT TV_series.Title FROM TV_series JOIN Cartoon ON Cartoon.Title = TV_series.Episode WHERE Cartoon.Title = 'The Rise of the Blue Beetle' AND TV_series.Rating = '18_49_Rating_Share'
+SELECT r.Series_Name, r.Rating, c.Title, c.Directed_by, c.Written_by, c.Air_Date, c.Share FROM TV_series AS r JOIN Cartoon AS c ON r.Channel = c.Channel WHERE r.Rating = (SELECT MAX(r.Rating) FROM TV_series) ORDER BY r.Rating DESC LIMIT 3
+SELECT MIN FROM TV_series WHERE Title = 'A Love of a Lifetime'
+SELECT t.series_name, c.Title FROM TV_series AS t JOIN Cartoon AS c ON t.Channel = c.Channel WHERE t.Rating = "18_49_Rating_Share"
+SELECT MAX(Production_code), Channel FROM Cartoon ORDER BY Air_Date DESC LIMIT 1
+SELECT DISTINCT TV_Channel.Channel FROM TV_Channel JOIN Cartoon ON TV_Channel.Channel = Cartoon.Channel WHERE Cartoon.Written_by = 'Todd Casey' AND NOT EXISTS (   SELECT 1   FROM Cartoon   WHERE Todd Casey = Cartoon.Written_by     AND NOT EXISTS (       SELECT 1       FROM TV_Channel       WHERE TV_Channel.Channel = Cartoon.Channel       AND Cartoon.Pixel_aspect_ratio_PAR = Todd Casey       AND Todd Casey = Todd Casey     ) )
+SELECT DISTINCT TV_Channel.pixel_aspect_ratio_par, TV_Channel.Country FROM TV_Channel JOIN Cartoon ON TV_Channel.Channel = Cartoon.Channel WHERE Cartoon.Language <> 'English' AND NOT TV_Channel.Language IS NULL
+SELECT t.Channel, tp.Repar FROM TV_Channel AS t LEFT JOIN Cartoon AS c ON t.Channel = c.Channel WHERE c.Directed_by <> 'Ben Jones' ORDER BY t.Channel ASC
+SELECT SUM(Money_Rank) FROM poker_player JOIN people ON poker_player.People_ID = people.People_ID ORDER BY Money_Rank DESC
+SELECT MAX(Best_Finish) FROM poker_player WHERE Money_Rank = (SELECT MAX(Best_Finish) FROM people)
+SELECT DISTINCT People.Name FROM poker_player
+SELECT MIN(Earnings) FROM poker_player JOIN people ON poker_player.People_ID = people.People_ID WHERE Earnings = (SELECT Earnings FROM poker_player GROUP BY Earnings ORDER BY EARNINGS ASC LIMIT 1)
+SELECT AVG(p.Money_Rank) FROM poker_player AS p JOIN people AS o ON p.People_ID = o.People_ID WHERE o.Nationality = 'USA' AND o.Height > 200
+SELECT COUNT(DISTINCT Nationality) FROM people
+SELECT p.Name, p.Birth_Date FROM people AS p ORDER BY p.Name ASC
+SELECT COUNT(DISTINCT Nationality) FROM people
+SELECT MAX(area_code), MIN(area_code) FROM AREA_CODE_STATE
+SELECT c.contestant_number, c.contestant_name FROM VOTES AS v JOIN CONTESTANTS AS c ON v.contestant_number = c.contestant_number ORDER BY COUNT(v.vote_id) ASC LIMIT 1
+SELECT DISTINCT area_code FROM VOTES WHERE contestant_name = 'Tabatha Gehling' AND contestant_number = 12345 UNION SELECT DISTINCT area_code FROM VOTES WHERE contestant_name = 'Kelly Clauss' AND contestant_number = 67890
+SELECT COUNT(DISTINCT country.HeadOfState) FROM country WHERE country.GovernmentForm = 'Republic'
+SELECT countryCode, District, Population FROM city WHERE Name = 'Kabul' JOIN country ON country.Code = city.CountryCode JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE countrylanguage.IsOfficial = 'Afghanistan' ORDER BY countryCode, District, Population DESC
+SELECT city.Population, city.LifeExpectancy FROM city JOIN country ON city.CountryCode = country.Code WHERE country.Code = 'Brazil'
+SELECT countryCode, country.Name, COALESCE(lifeExpectancy, 'N/A') FROM country JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE LifeExpectancy = 'N/A' ORDER BY LifeExpectancy ASC LIMIT 1
+SELECT AVG(l.LifeExpectancy) FROM countrylanguage AS l JOIN country AS c ON l.CountryCode = c.Code WHERE c.Region = 'Africa' AND c.GovernmentForm = 'Republic'
+SELECT AVG(Population), SUM(Population) FROM country WHERE GovernmentForm = 'US' LIMIT 0
+SELECT COUNT(DISTINCT GovernmentForm) FROM country
+SELECT countryCode, COUNT(DISTINCT Language) FROM countrylanguage GROUP BY CountryCode ORDER BY NumberOfLanguages DESC LIMIT 1
+SELECT COUNT(DISTINCT c.ID) FROM city AS c JOIN countrylanguage AS l ON c.CountryCode = l.CountryCode WHERE l.Language = 'English' AND l.Language = 'Dutch'
+SELECT DISTINCT c.CountryCode FROM country AS c JOIN countrylanguage AS l ON c.Code = l.CountryCode WHERE l.IsOfficial = 'Chinese'
+SELECT DISTINCT CountryCode, Language FROM country JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE Language IN ('English', 'Dutch')
+SELECT city.ID, city.Name, country.Code AS CountryCode, countryl.language.Language, country.CountryName AS CountryName FROM city JOIN country ON city.CountryCode = country.Code JOIN countrylanguage ON country Code = countrylanguage.CountryCode WHERE countrylanguage.Language = 'English' ORDER BY city.Population DESC LIMIT 1
+SELECT AVG(LifeExpectancy) FROM countrylanguage JOIN country ON countryCode = countryCode WHERE Language <> 'English' ORDER BY MeanLifeExpectancy DESC LIMIT 5
+SELECT COUNT(DISTINCT c.Language) FROM country AS c JOIN countrylanguage AS l ON c.Code = l.CountryCode WHERE c.IndepYear < 1930
+SELECT countryCode, COUNT(*) FROM country WHERE COUNT(*) < (SELECT COUNT(*) FROM asia WHERE CountryCode = country.Code) ORDER BY PopulationCount ASC
+SELECT DISTINCT CountryCode FROM countrylanguage WHERE IsOfficial <> 'English'
+SELECT DISTINCT c.Name FROM city AS c JOIN countrylanguage AS pl ON c.CountryCode = pl.CountryCode WHERE pl.IsOfficial = 'No'
+SELECT TOP 3 (   P.Population,   C.Name,   G.HeadOfState ) FROM city P JOIN country C ON P.CountryCode = C.Code JOIN countrylanguage LG ON P.CountryCode = LG.CountryCode WHERE MAX(P.SurfaceArea) = (   SELECT MAX(SurfaceArea)   FROM country )
+SELECT DISTINCT D.ID, D.Name, AVG(C.Population) FROM city AS C JOIN country AS C2 ON C.CityCode = C2.Code GROUP BY D.ID, D.Name
+SELECT DISTINCT c.Name, c.SurfaceArea FROM city AS c JOIN country AS d ON c.CountryCode = d.Code ORDER BY c.SurfaceArea DESC LIMIT 5
+SELECT DISTINCT CountryName FROM country WHERE Population <= 100000
+SELECT SUM(C.Population), AVG(S.SurfaceArea) FROM city AS C JOIN country AS d ON C.CountryCode = d.Code WHERE d.Region = 'North America' GROUP BY C.ID, d.Code HAVING d.Region = 'North America' AND d.SurfaceArea > 3000
+SELECT COUNT(DISTINCT CountryCode) FROM country JOIN countrylanguage ON country.Code = countrylanguage.CountryCode ORDER BY COUNT(DISTINCT CountryCode) DESC LIMIT 1
+SELECT c.Code, cl.IsOfficial FROM country AS c JOIN countrylanguage AS cl ON c.Code = cl.CountryCode WHERE cl.IsOfficial = 'Yes' ORDER BY cl.IsOfficial DESC
+SELECT Name FROM conductor ORDER BY Age ASC
+SELECT AVG(Show.Attendance) FROM show AS s JOIN performance ON s.Performance_ID = performance.Performance_ID ORDER BY Average_Attendance DESC LIMIT 1
+SELECT DISTINCT Nationality FROM conductor
+SELECT c.Name, o.Orchestra_Text FROM conductor AS c JOIN orchestra AS o ON c.Conductor_ID = o.Conductor_ID ORDER BY c.Name
+SELECT COUNT(DISTINCT conductor.Name) FROM conductor JOIN orchestra ON conductor.Orchestra_ID = orchestra.Conductor_ID GROUP BY conductor.Name ORDER BY Most_Conducted_Orchestras DESC LIMIT 1
+SELECT COUNT(*) FROM orchestra ORDER BY COUNT(Conductor_ID) ASC
+SELECT DISTINCT Orchestra_ID FROM orchestra WHERE NOT Orchestra_ID IN (SELECT Performance_ID FROM performance)
+SELECT Orchestra_Year FROM orchestra GROUP BY Orchestra_Year HAVING COUNT(DISTINCT Performance_ID) > 1
+SELECT name, grade FROM Highschooler
+SELECT name FROM Highschooler WHERE grade = 10
+SELECT COUNT(*) FROM Highschooler WHERE grade IN (9, 10)
+SELECT grade FROM Highschooler WHERE grade_count >= 4
+SELECT DISTINCT h.name, COUNT(f.friend_id) FROM Highschooler AS h LEFT JOIN Friend AS f ON h.ID = f.student_id GROUP BY h.ID
+SELECT DISTINCT F.friend.name FROM Friend AS F JOIN Highschooler AS H ON F.student_id = H.ID WHERE H.ID = ?
+SELECT DISTINCT H.ID FROM Highschooler WHERE NOT EXISTS(SELECT 1 FROM Friend WHERE Friend.student_id = H.ID)
+SELECT DISTINCT h.name FROM Highschooler AS h JOIN Friend AS f ON h.ID = f.student_id JOIN Likes AS l ON h.ID = l.student_id WHERE EXISTS(SELECT 1 FROM Friend AS f2 JOIN Likes AS l2 ON f2.friend_id = l2.student_id WHERE l2.student_id = h.ID)
+SELECT f.student_id, COUNT(l.liked_id) FROM Friend AS f JOIN Likes AS l ON f.student_id = l.student_id WHERE l.student_id IN (SELECT h.ID FROM Highschooler AS h WHERE EXISTS(SELECT 1 FROM Likes AS l2 WHERE h.ID = l2.student_id)) ORDER BY likes_count DESC
+SELECT DISTINCT h.name FROM Highschooler AS h JOIN Friend AS f ON h.ID = f.student_id WHERE h.grade > 5 GROUP BY h.ID HAVING COUNT(f.student_id) >= 2
+SELECT AVG(g.grade) FROM Friend AS g JOIN Highschooler AS h ON g.student_id = h.ID WHERE h.primary_key = (SELECT primary_key FROM Friend GROUP BY ID HAVING COUNT(*) > 1)
+SELECT AVG(d.name) FROM Dogs AS d JOIN Treatments AS t ON d.dog_id = t.dog_id GROUP BY d.name
+SELECT DISTINCT d.name FROM Dogs AS d JOIN Treatments AS t ON d.dog_id = t.dog_id WHERE t.cost_of_treatment <= 1000
+SELECT o.first_name, o.last_name, COUNT(DISTINCT o.owner_id) FROM Owners AS o GROUP BY o.first_name, o.last_name
+SELECT MAX(breed_name) FROM Breeds ORDER BY COUNT(breed_code) DESC
+SELECT o.owner_id, u.street, u.city, u.state, u.zip_code, SUM(t.total_cost) FROM Owners AS o JOIN Dogs AS d ON o.owner_id = d.owner_id JOIN Treatments AS t ON d.dog_id = t.dog_id JOIN (SELECT owner_id, SUM(cost_of_treatment) FROM Treatments GROUP BY owner_id) AS tt ON o.owner_id = tt.owner_id ORDER BY total_paid DESC LIMIT 1
+SELECT DISTINCT o.first_name, o.last_name FROM Owners AS o JOIN Treatments AS t ON o.owner_id = t.owner_id JOIN Treatment_Types AS tt ON t.treatment_type_code = tt.treatment_type_code WHERE t.cost_of_treatment < (SELECT AVG(c.cost_of_treatment) FROM Treatments)
+SELECT o.first_name, o.last_name, s.size_code FROM Owners AS o JOIN Dogs AS d ON o.owner_id = d.owner_id JOIN Sizes AS s ON d.size_code = s.size_code
+SELECT DISTINCT D.name, MAX(treatment_date) FROM Dogs JOIN Breeds ON Dogs.breed_code = Breeds.breed_code WHERE Breeds.breed_name = 'Rare' GROUP BY Dogs.dog_name
+SELECT DISTINCT o.first_name, o.last_name FROM Owners AS o JOIN Dogs AS d ON o.owner_id = d.owner_id JOIN Sizes AS s ON d.size_code = s.size_code JOIN Treatment_Types AS tt ON d.treatment_type_code = tt.treatment_type_code WHERE s.age = (SELECT MIN(age) FROM Dogs WHERE dog_id = d.dog_id) ORDER BY s.age ASC
+SELECT DISTINCT t.date_arrived, t.date_departed FROM Dogs AS d JOIN Treatments AS t ON d.dog_id = t.dog_id ORDER BY t.date_arrived
+SELECT p.role_name, o.street, o.city, o.state, t.treatment_type_code, t.date_of_treatment FROM Professionals AS p JOIN Owners AS o ON p.owner_id = o.owner_id JOIN Treatments AS t ON p.professional_id = t.professional_id WHERE o.city LIKE '%West%'
+SELECT COUNT(dog_id), AVG(age), COUNT(dog_id) FROM Dogs WHERE age < (SELECT AVG(age) FROM Dogs)
+SELECT COUNT(DISTINCT o.owner_id) FROM Owners AS o LEFT JOIN Dogs AS d ON o.owner_id = d.owner_id WHERE d.abandoned_yn = ''
+SELECT DISTINCT b.name, d.age, d.weight FROM Dogs AS d JOIN AbandonedYin ON d.dog_id = AbandonedYin.dog_id WHERE d.abandoned_yn = 1 AND NOT d.id IS NULL
+SELECT Charge_type, SUM(charge_amount) FROM Charges GROUP BY Charge_type
+SELECT o.first_name, o.last_name, o.street, o.city, o.state, o.zip_code, o.email_address, o.home_phone, o.cell_number FROM Owners AS o JOIN Professionals AS p ON o.owner_id = p.owner_id
+SELECT COUNT(*) FROM singer
+SELECT singer.Birth_Year, singer.Citizenship FROM singer JOIN song ON singer.Singer_ID = song.Singer_ID
+SELECT MAX (Singer_ID) AS Max_Net_Worth FROM singer JOIN song ON singer.Singer_ID = song.Singer_ID WHERE song.Highest_Position = (   SELECT MAX (Singer_ID)   FROM singer   WHERE Net_Worth_Millions > (     SELECT MAX (Net_Worth_Millions)     FROM song     WHERE Singer_ID = (       SELECT Singer_ID       FROM song       WHERE Highest_Position = (         SELECT Highest_Position         FROM song         WHERE Net_Worth_Millions > (           SELECT Net_Worth_Millions           FROM song           WHERE Singer_ID = (             SELECT Singer_ID             FROM song             WHERE Title = '
+SELECT COUNT(DISTINCT singer.Citizenship) FROM singer AS singer JOIN song AS song ON singer.Singer_ID = song.Singer_ID GROUP BY singer.Citizenship ORDER BY Most_Common_Citizenship DESC
+SELECT DISTINCT s.Name FROM song AS s JOIN (SELECT Song_ID, SUM(Sales) FROM song GROUP BY Song_ID) AS t ON s.Song_ID = t.Song_ID WHERE t.Total_Sales > 300000
+SELECT s.Name, SUM(s.Song_ID * s.Song.Song_Title) FROM singer AS s JOIN song AS sg ON s.Singer_ID = sg.Singer_ID GROUP BY s.Name
+SELECT COUNT(*) FROM Ref_Property_Types

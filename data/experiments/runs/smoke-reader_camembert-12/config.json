@@ -1,0 +1,63 @@
+{
+ "run_id": "smoke-reader_camembert-12",
+ "config": {
+  "dataset": "spider",
+  "split": "dev",
+  "engine": "reader_camembert",
+  "engine_params": {},
+  "limit": 12,
+  "offset": 0,
+  "stride": 1,
+  "db_ids": [
+   "concert_singer"
+  ],
+  "hardness": [],
+  "tiers": [],
+  "ids": [],
+  "grammars": [
+   "relational_input"
+  ],
+  "value_sample": 200,
+  "test_suite": false,
+  "official_report": false,
+  "oracle": false,
+  "oracle_budget": 3000,
+  "final": false,
+  "hypothesis": "",
+  "notes": "",
+  "seed": 0
+ },
+ "code": {
+  "commit": "6cdd3e3549ff634d181779324a080ffa5811204b",
+  "dirty": [
+   "pp/benchmarks/engines.py"
+  ],
+  "tree_hash": "64a966907c66d295",
+  "root": "/home/joan/Documents/Grammar Playground"
+ },
+ "grammar_hash": {
+  "relational_input": "88694b24dcae"
+ },
+ "engine": {
+  "name": "reader_camembert",
+  "label": "Lecteur gelé CamemBERT-base + tête de décision",
+  "family": "decision",
+  "decision_model": "camembert",
+  "conditioned": true,
+  "defaults": {
+   "greedy": true,
+   "samples": 0
+  }
+ },
+ "n_examples": 12,
+ "supported_tiers": [
+  "current",
+  "sort_limit"
+ ],
+ "started": "2026-12-02T23:03:08.021256+00:00",
+ "status": "done",
+ "finished": "2026-12-02T23:03:16.938123+00:00",
+ "elapsed_s": 8.92,
+ "max_rss_mb": 1109.8,
+ "n_done": 12
+}

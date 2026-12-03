@@ -1,0 +1,1034 @@
+SELECT COUNT(*) FROM singer
+SELECT COUNT(*) FROM singer
+SELECT singer.Age, singer.Country FROM singer
+SELECT singer.Age, singer.Country FROM singer
+SELECT MAX(singer.Age) FROM singer WHERE singer.Country = 'France'
+SELECT MAX(singer.Age) FROM singer WHERE singer.Song_release_year = 'French'
+SELECT singer.Name, concert.Year FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID
+SELECT singer.Name, concert.Year FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID
+SELECT DISTINCT singer.Country FROM singer WHERE singer.Age > 20
+SELECT singer.Country FROM singer WHERE singer.Age > 20
+SELECT singer.Country, COUNT(*) FROM singer GROUP BY singer.Country
+SELECT singer.Country, COUNT(*) FROM singer GROUP BY singer.Country
+SELECT AVG(singer.Age) FROM singer
+SELECT singer.Song_Name, AVG(singer.Age) FROM singer GROUP BY singer.Song_Name
+SELECT stadium.Location, stadium.Capacity FROM stadium WHERE stadium.Capacity BETWEEN 5000 AND 10000
+SELECT * FROM stadium WHERE stadium.Capacity BETWEEN 5000 AND 10000
+SELECT MAX(stadium.Capacity) FROM stadium
+SELECT MAX(stadium.Capacity) FROM stadium
+SELECT MAX(stadium.Capacity) FROM stadium
+SELECT MAX(stadium.Capacity) FROM stadium
+SELECT COUNT(concert.Year) FROM concert WHERE concert.concert_ID = 2015 OR concert.concert_ID = 2014
+SELECT * FROM concert WHERE concert.concert_ID = 2015 OR concert.concert_ID = 2014
+SELECT COUNT(stadium.Name) FROM stadium
+SELECT COUNT(*) FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID
+SELECT COUNT(concert.Year) FROM concert INNER JOIN stadium ON concert.Stadium_ID = stadium.Stadium_ID WHERE stadium.Capacity = 2014
+SELECT stadium.Capacity, stadium.Name FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID WHERE stadium.Capacity = 2013
+SELECT COUNT(concert.Year) FROM concert
+SELECT concert.Year FROM concert
+SELECT * FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID
+SELECT stadium.Name FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID
+SELECT singer.Country FROM singer WHERE singer.Age < 30 AND singer.Age > 40
+SELECT stadium.Name FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID WHERE stadium.Capacity = 2014
+SELECT stadium.Name FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID WHERE stadium.Highest = 2014
+SELECT COUNT(concert.Theme) FROM concert INNER JOIN singer_in_concert ON concert.concert_ID = singer_in_concert.concert_ID INNER JOIN singer ON singer_in_concert.Singer_ID = singer.Singer_ID
+SELECT COUNT(concert.Theme) FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID
+SELECT COUNT(singer.Name) FROM singer
+SELECT COUNT(*) FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID
+SELECT * FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID WHERE singer.Age = 2014
+SELECT singer.Name FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID WHERE singer.Age = 2014
+SELECT singer.Name FROM singer WHERE singer.Name = 'Hey'
+SELECT singer.Country, singer.Name FROM singer WHERE singer.Country = 'Hey'
+SELECT stadium.Location, stadium.Name FROM concert INNER JOIN stadium ON concert.Stadium_ID = stadium.Stadium_ID WHERE stadium.Highest = 2014 AND stadium.Capacity = 2015
+SELECT stadium.Name, stadium.Location FROM stadium INNER JOIN concert ON stadium.Stadium_ID = concert.Stadium_ID WHERE stadium.Highest = 2014 AND stadium.Average = 2015
+SELECT MAX(stadium.Capacity) FROM stadium
+SELECT MAX(stadium.Highest) FROM concert INNER JOIN stadium ON concert.Stadium_ID = stadium.Stadium_ID
+SELECT COUNT(Pets.weight) FROM Pets WHERE Pets.weight = 10
+SELECT COUNT(Pets.weight) FROM Pets WHERE Pets.weight = 10
+SELECT * FROM Pets WHERE Pets.PetType = 'dog'
+SELECT * FROM Pets WHERE Pets.PetType = 'dog'
+SELECT MAX(Pets.weight) FROM Pets
+SELECT MAX(Pets.weight) FROM Pets
+SELECT COUNT(*) FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Pets.PetID = 20
+SELECT COUNT(Pets.PetID) FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Student.Age > 20
+SELECT COUNT(*) FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Pets.PetType = 'dog' AND Pets.PetType = 'F'
+SELECT COUNT(*) FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Pets.PetType = 'dog'
+SELECT COUNT(*) FROM Pets
+SELECT COUNT(*) FROM Pets
+SELECT Student.Fname FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Pets.PetType = 'dog' OR Pets.PetType = 'cat'
+SELECT * FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Pets.PetType = 'cat' OR Pets.PetType = 'dog'
+SELECT Student.Fname FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Pets.PetType = 'dog' AND Pets.PetType = 'cat'
+SELECT * FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID
+SELECT Student.Age, Student.Major FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Pets.PetType <> 'cat'
+SELECT Student.Major FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Pets.PetType <> 'cat'
+SELECT * FROM Student INNER JOIN Has_Pet ON Student.StuID = Has_Pet.StuID INNER JOIN Pets ON Has_Pet.PetID = Pets.PetID WHERE Pets.PetType <> 'cat'
+SELECT Pets.PetID FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID
+SELECT Student.Fname, Student.Age FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Pets.PetType = 'dog' AND Pets.PetType <> 'cat'
+SELECT Student.Fname FROM Student INNER JOIN Has_Pet ON Student.StuID = Has_Pet.StuID INNER JOIN Pets ON Has_Pet.PetID = Pets.PetID WHERE Pets.PetType = 'dog'
+SELECT Pets.weight FROM Pets
+SELECT Pets.weight FROM Pets
+SELECT Pets.weight FROM Pets WHERE Pets.pet_age = 1
+SELECT Pets.weight FROM Pets WHERE Pets.weight = 1
+SELECT MAX(Pets.pet_age) FROM Pets
+SELECT MAX(Pets.PetType) FROM Pets
+SELECT AVG(Pets.weight) FROM Pets
+SELECT AVG(Pets.weight) FROM Pets
+SELECT Student.Age, Student.Fname FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID
+SELECT Student.Age, Student.Fname FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID
+SELECT * FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Student.Sex = 'Smith'
+SELECT * FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Student.Sex = 'Smith'
+SELECT COUNT(*) FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID
+SELECT COUNT(Pets.PetID) FROM Student INNER JOIN Has_Pet ON Student.StuID = Has_Pet.StuID INNER JOIN Pets ON Has_Pet.PetID = Pets.PetID
+SELECT Student.Fname FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Pets.pet_age > 1
+SELECT Student.Fname FROM Pets INNER JOIN Has_Pet ON Pets.PetID = Has_Pet.PetID INNER JOIN Student ON Has_Pet.StuID = Student.StuID WHERE Pets.pet_age > 1
+SELECT Student.LName FROM Student INNER JOIN Has_Pet ON Student.StuID = Has_Pet.StuID INNER JOIN Pets ON Has_Pet.PetID = Pets.PetID WHERE Student.Age = 3 AND Pets.PetType = 'cat'
+SELECT Student.LName FROM Student INNER JOIN Has_Pet ON Student.StuID = Has_Pet.StuID INNER JOIN Pets ON Has_Pet.PetID = Pets.PetID WHERE Student.Age = 3 AND Pets.PetType = 'cat'
+SELECT AVG(Student.Age) FROM Student
+SELECT AVG(Student.Age) FROM Student
+SELECT COUNT(*) FROM continents
+SELECT COUNT(*) FROM continents
+SELECT countries.Continent, COUNT(*) FROM countries GROUP BY countries.Continent
+SELECT countries.Continent, COUNT(*) FROM countries GROUP BY countries.Continent
+SELECT COUNT(*) FROM countries
+SELECT COUNT(*) FROM countries
+SELECT COUNT(car_makers.FullName) FROM car_makers
+SELECT COUNT(car_makers.FullName) FROM car_makers
+SELECT MIN(car_names.Model) FROM car_names
+SELECT MIN(car_names.Model) FROM car_names
+SELECT AVG(cars_data.Weight) FROM cars_data INNER JOIN car_names ON cars_data.Id = car_names.MakeId
+SELECT AVG(cars_data.Weight) FROM cars_data INNER JOIN car_names ON cars_data.Id = car_names.MakeId
+SELECT * FROM cars_data WHERE cars_data.Year = 1970
+SELECT * FROM car_makers WHERE car_makers.Id = 1970
+SELECT * FROM car_names INNER JOIN cars_data ON car_names.MakeId = cars_data.Id
+SELECT * FROM car_makers
+SELECT DISTINCT car_names.Model FROM car_names WHERE car_names.MakeId = 1980
+SELECT * FROM car_names WHERE car_names.MakeId = 1980
+SELECT COUNT(continents.Continent) FROM continents
+SELECT COUNT(continents.Continent) FROM continents WHERE continents.ContId = 1
+SELECT * FROM car_makers INNER JOIN countries ON car_makers.Country = countries.CountryId
+SELECT car_makers.Country FROM car_makers
+SELECT COUNT(car_makers.FullName) FROM car_makers
+SELECT COUNT(car_makers.FullName) FROM car_makers
+SELECT * FROM cars_data INNER JOIN car_names ON cars_data.Id = car_names.MakeId WHERE car_names.Make = 'amc hornet'
+SELECT * FROM cars_data INNER JOIN car_names ON cars_data.Id = car_names.MakeId WHERE car_names.Make = 'amc hornet'
+SELECT COUNT(car_makers.Maker) FROM car_makers INNER JOIN countries ON car_makers.Country = countries.CountryId WHERE countries.CountryName = 'france'
+SELECT COUNT(countries.CountryName) FROM countries INNER JOIN car_makers ON countries.CountryId = car_makers.Country WHERE countries.CountryName = 'france'
+SELECT COUNT(car_names.Model) FROM car_names
+SELECT COUNT(car_names.Model) FROM car_names WHERE car_names.Model = 'the United States'
+SELECT AVG(cars_data.Cylinders) FROM cars_data WHERE cars_data.Cylinders = 4
+SELECT AVG(cars_data.Cylinders) FROM cars_data WHERE cars_data.Cylinders = 4
+SELECT MIN(cars_data.Accelerate) FROM cars_data WHERE cars_data.Cylinders = 1974 AND cars_data.Weight = 8
+SELECT MIN(cars_data.Year) FROM cars_data WHERE cars_data.Cylinders = 1974 AND cars_data.Weight = 8
+SELECT * FROM car_makers
+SELECT * FROM car_makers
+SELECT * FROM car_makers INNER JOIN countries ON car_makers.Country = countries.CountryId WHERE car_makers.Id >= 1
+SELECT car_makers.Id FROM car_makers INNER JOIN countries ON car_makers.Country = countries.CountryId WHERE car_makers.Id >= 1
+SELECT COUNT(cars_data.Horsepower) FROM cars_data WHERE cars_data.Weight > 150
+SELECT COUNT(cars_data.Horsepower) FROM cars_data WHERE cars_data.Weight > 150
+SELECT AVG(cars_data.Weight) FROM cars_data
+SELECT cars_data.Year, AVG(cars_data.Weight) FROM cars_data GROUP BY cars_data.Year
+SELECT * FROM countries INNER JOIN continents ON countries.Continent = continents.ContId WHERE countries.Continent >= 3 AND continents.Continent = 'europe'
+SELECT * FROM countries WHERE countries.Continent >= 3 AND countries.CountryName = 'European'
+SELECT MAX(cars_data.Cylinders) FROM cars_data INNER JOIN car_names ON cars_data.Id = car_names.MakeId WHERE cars_data.Cylinders = 3
+SELECT MAX(cars_data.Cylinders) FROM cars_data INNER JOIN car_names ON cars_data.Id = car_names.MakeId WHERE cars_data.Cylinders = 3
+SELECT MAX(car_names.Model) FROM car_names
+SELECT MAX(car_names.Model) FROM car_names
+SELECT AVG(cars_data.Year) FROM cars_data WHERE cars_data.Year = 1980
+SELECT AVG(cars_data.Year) FROM cars_data WHERE cars_data.Year = 1980
+SELECT AVG(cars_data.Edispl) FROM cars_data INNER JOIN car_names ON cars_data.Id = car_names.MakeId INNER JOIN model_list ON car_names.Model = model_list.Model INNER JOIN car_makers ON model_list.Maker = car_makers.Id WHERE car_names.Model = 'volvo'
+SELECT AVG(cars_data.Edispl) FROM cars_data INNER JOIN car_names ON cars_data.Id = car_names.MakeId INNER JOIN model_list ON car_names.Model = model_list.Model INNER JOIN car_makers ON model_list.Maker = car_makers.Id WHERE car_makers.FullName = 'Volvo'
+SELECT MAX(cars_data.Accelerate) FROM cars_data
+SELECT MAX(cars_data.Cylinders) FROM cars_data
+SELECT car_names.Model FROM car_names
+SELECT car_names.Model FROM car_names
+SELECT COUNT(cars_data.Cylinders) FROM cars_data WHERE cars_data.Cylinders > 4
+SELECT COUNT(cars_data.Cylinders) FROM cars_data WHERE cars_data.Cylinders > 4
+SELECT
+SELECT COUNT(car_names.Make) FROM car_names WHERE car_names.MakeId = 1980
+SELECT COUNT(car_makers.Maker) FROM car_makers WHERE car_makers.FullName = 'American Motor Company'
+SELECT COUNT(car_makers.FullName) FROM car_makers WHERE car_makers.FullName = 'American Motor Company'
+SELECT * FROM car_makers WHERE car_makers.Id > 3
+SELECT * FROM car_makers WHERE car_makers.Id > 3
+SELECT * FROM car_makers WHERE car_makers.Id > 3500 OR car_makers.FullName = 'General Motors'
+SELECT * FROM car_makers WHERE car_makers.FullName = 'General Motors' OR car_makers.Id > 3500
+SELECT * FROM cars_data WHERE cars_data.Year >= 3000 AND cars_data.Year <= 4000
+SELECT * FROM cars_data WHERE cars_data.Year > 3000 AND cars_data.Year < 4000
+SELECT MAX(cars_data.Accelerate) FROM cars_data
+SELECT MAX(cars_data.Accelerate) FROM cars_data
+SELECT COUNT(cars_data.Cylinders) FROM cars_data INNER JOIN car_names ON cars_data.Id = car_names.MakeId INNER JOIN model_list ON car_names.Model = model_list.Model INNER JOIN car_makers ON model_list.Maker = car_makers.Id WHERE car_names.Model = 'volvo'
+SELECT COUNT(cars_data.Cylinders) FROM car_makers INNER JOIN model_list ON car_makers.Id = model_list.Maker INNER JOIN car_names ON model_list.Model = car_names.Model INNER JOIN cars_data ON car_names.MakeId = cars_data.Id WHERE car_names.Model = 'volvo'
+SELECT MAX(cars_data.Accelerate) FROM cars_data
+SELECT COUNT(cars_data.Accelerate) FROM cars_data WHERE cars_data.Accelerate = 1
+SELECT COUNT(car_makers.Country) FROM countries INNER JOIN car_makers ON countries.CountryId = car_makers.Country WHERE countries.Continent > 2
+SELECT COUNT(car_makers.Country) FROM countries INNER JOIN car_makers ON countries.CountryId = car_makers.Country WHERE countries.Continent > 2
+SELECT COUNT(cars_data.Cylinders) FROM cars_data WHERE cars_data.Cylinders > 6
+SELECT COUNT(*) FROM cars_data WHERE cars_data.Cylinders > 6
+SELECT MAX(cars_data.Cylinders) FROM cars_data INNER JOIN car_names ON cars_data.Id = car_names.MakeId WHERE cars_data.Cylinders = 4
+SELECT * FROM cars_data INNER JOIN car_names ON cars_data.Id = car_names.MakeId WHERE cars_data.Cylinders = 4
+SELECT MIN(car_names.Make) FROM car_names INNER JOIN cars_data ON car_names.MakeId = cars_data.Id WHERE cars_data.Cylinders > 3
+SELECT MIN(cars_data.Cylinders) FROM car_names INNER JOIN cars_data ON car_names.MakeId = cars_data.Id WHERE cars_data.Cylinders < 4
+SELECT MAX(cars_data.Cylinders) FROM cars_data WHERE cars_data.Cylinders = 8 OR cars_data.Cylinders = 1980
+SELECT MAX(cars_data.Cylinders) FROM cars_data WHERE cars_data.Cylinders = 8 OR cars_data.Cylinders = 1980
+SELECT * FROM car_names WHERE car_names.Model = 'Ford Motor Company' AND car_names.MakeId = 3500
+SELECT * FROM car_makers WHERE car_makers.FullName = 'Ford Motor Company' AND car_makers.Id = 3500
+SELECT * FROM car_makers INNER JOIN countries ON car_makers.Country = countries.CountryId
+SELECT * FROM countries INNER JOIN car_makers ON countries.CountryId = car_makers.Country
+SELECT * FROM car_makers WHERE car_makers.Id > 3 AND car_makers.Id >= 2
+SELECT car_makers.Maker, car_makers.Id FROM car_makers WHERE car_makers.Id > 3 AND car_makers.Id >= 2
+SELECT * FROM car_makers INNER JOIN countries ON car_makers.Country = countries.CountryId INNER JOIN model_list ON car_makers.Id = model_list.Maker INNER JOIN car_names ON model_list.Model = car_names.Model WHERE car_makers.Maker > 'fiat'
+SELECT car_makers.Id FROM countries INNER JOIN car_makers ON countries.CountryId = car_makers.Country WHERE car_makers.FullName = 'Fiat' OR car_makers.Id > 3
+SELECT * FROM airlines WHERE airlines.Country = 'JetBlue Airways'
+SELECT * FROM airlines WHERE airlines.Airline = 'JetBlue Airways'
+SELECT * FROM airlines WHERE airlines.Airline = 'JetBlue Airways'
+SELECT * FROM airlines WHERE airlines.Airline = 'JetBlue Airways'
+SELECT * FROM airlines WHERE airlines.Abbreviation = 'USA'
+SELECT airlines.Airline, airlines.Abbreviation FROM airlines WHERE airlines.Country = 'USA'
+SELECT * FROM airports WHERE airports.City = 'Anthony '
+SELECT * FROM airports WHERE airports.AirportName = 'Anthony '
+SELECT COUNT(*) FROM airlines
+SELECT COUNT(*) FROM airlines
+SELECT COUNT(*) FROM airports
+SELECT COUNT(*) FROM airports
+SELECT COUNT(*) FROM flights
+SELECT COUNT(*) FROM flights
+SELECT * FROM airlines WHERE airlines.Airline = 'UAL'
+SELECT * FROM airlines WHERE airlines.Airline = 'UAL'
+SELECT COUNT(airlines.Country) FROM airlines WHERE airlines.Country = 'USA'
+SELECT COUNT(airlines.Country) FROM airlines WHERE airlines.Country = 'USA'
+SELECT airports.City, airports.Country FROM airports WHERE airports.Country = 'Alton'
+SELECT airports.City, airports.Country FROM airports WHERE airports.Country = 'Alton'
+SELECT airports.AirportName FROM airports WHERE airports.AirportName = 'AKO'
+SELECT * FROM airports WHERE airports.AirportName = 'AKO'
+SELECT * FROM airports WHERE airports.City = 'Aberdeen'
+SELECT * FROM airports WHERE airports.City = 'Aberdeen '
+SELECT COUNT(*) FROM flights WHERE flights.DestAirport = 'APG'
+SELECT COUNT(*) FROM flights WHERE flights.DestAirport = 'APG'
+SELECT COUNT(*) FROM flights WHERE flights.DestAirport = 'ATO'
+SELECT COUNT(*) FROM flights WHERE flights.DestAirport = 'ATO'
+SELECT COUNT(airports.City) FROM flights INNER JOIN airports ON flights.DestAirport = airports.AirportCode WHERE airports.City = 'Aberdeen '
+SELECT COUNT(airports.City) FROM flights INNER JOIN airports ON flights.DestAirport = airports.AirportCode WHERE airports.City = 'Aberdeen '
+SELECT COUNT(airports.City) FROM flights INNER JOIN airports ON flights.DestAirport = airports.AirportCode WHERE airports.City = 'Aberdeen '
+SELECT COUNT(airports.City) FROM flights INNER JOIN airports ON flights.DestAirport = airports.AirportCode WHERE airports.City = 'Aberdeen '
+SELECT COUNT(airports.City) FROM airports INNER JOIN flights ON airports.AirportCode = flights.SourceAirport WHERE airports.City = 'Ashley' AND airports.City = 'Aberdeen'
+SELECT COUNT(*) FROM flights INNER JOIN airports ON flights.DestAirport = airports.AirportCode WHERE airports.AirportName = 'Ashley ' AND airports.City = 'Aberdeen '
+SELECT COUNT(flights.Airline) FROM flights WHERE flights.DestAirport = 'JetBlue Airways'
+SELECT COUNT(*) FROM airlines WHERE airlines.Airline = 'JetBlue Airways'
+SELECT COUNT(airports.AirportName) FROM airports INNER JOIN flights ON airports.AirportCode = flights.SourceAirport WHERE airports.Country = 'United Airlines' AND airports.City = 'ASY'
+SELECT COUNT(*) FROM flights WHERE flights.SourceAirport = 'ASY Airport'
+SELECT COUNT(airports.AirportName) FROM airports INNER JOIN flights ON airports.AirportCode = flights.SourceAirport WHERE airports.Country = 'United Airlines' AND airports.City = 'AHD'
+SELECT COUNT(*) FROM flights WHERE flights.SourceAirport = 'AHD Airport'
+SELECT COUNT(flights.DestAirport) FROM flights WHERE flights.SourceAirport = 'Aberdeen' AND flights.DestAirport = 'City'
+SELECT COUNT(airports.AirportCode) FROM flights INNER JOIN airports ON flights.SourceAirport = airports.AirportCode WHERE airports.City = 'Aberdeen '
+SELECT * FROM flights
+SELECT * FROM airports INNER JOIN flights ON airports.AirportCode = flights.DestAirport
+SELECT * FROM flights
+SELECT * FROM airports INNER JOIN flights ON airports.AirportCode = flights.DestAirport
+SELECT MAX(flights.FlightNo) FROM airports INNER JOIN flights ON airports.AirportCode = flights.DestAirport
+SELECT airports.AirportCode FROM airports INNER JOIN flights ON airports.AirportCode = flights.SourceAirport
+SELECT COUNT(flights.FlightNo) FROM airports INNER JOIN flights ON airports.AirportCode = flights.DestAirport
+SELECT * FROM airports INNER JOIN flights ON airports.AirportCode = flights.DestAirport
+SELECT COUNT(flights.Airline) FROM flights
+SELECT flights.Airline FROM flights
+SELECT COUNT(flights.Airline) FROM flights
+SELECT airlines.Abbreviation FROM airlines
+SELECT * FROM flights WHERE flights.DestAirport = 'AHD'
+SELECT * FROM airlines WHERE airlines.Country = 'AHD'
+SELECT * FROM flights WHERE flights.DestAirport = 'AHD'
+SELECT * FROM airlines WHERE airlines.Country = 'AHD'
+SELECT * FROM airlines WHERE airlines.Country = 'APG' AND airlines.Airline = 'CVO'
+SELECT * FROM airlines WHERE airlines.Country = 'APG' AND airlines.Airline = 'CVO'
+SELECT * FROM airlines WHERE airlines.Airline = 'CVO' AND airlines.Airline <> 'APG'
+SELECT * FROM airlines WHERE airlines.Airline = 'CVO'
+SELECT * FROM airlines WHERE airlines.uid >= 10
+SELECT * FROM airlines WHERE airlines.uid >= 10
+SELECT * FROM airlines WHERE airlines.uid < 200
+SELECT * FROM airlines WHERE airlines.uid < 200
+SELECT * FROM flights WHERE flights.DestAirport = 'United Airlines'
+SELECT flights.FlightNo FROM flights
+SELECT flights.FlightNo FROM flights INNER JOIN airports ON flights.DestAirport = airports.AirportCode WHERE airports.City = 'APG'
+SELECT flights.FlightNo FROM flights WHERE flights.DestAirport = 'APG'
+SELECT flights.FlightNo FROM flights INNER JOIN airports ON flights.DestAirport = airports.AirportCode WHERE airports.City = 'APG'
+SELECT flights.FlightNo FROM flights WHERE flights.DestAirport = 'APG'
+SELECT flights.FlightNo FROM flights INNER JOIN airports ON flights.DestAirport = airports.AirportCode WHERE airports.City = 'Aberdeen'
+SELECT flights.FlightNo FROM flights INNER JOIN airports ON flights.SourceAirport = airports.AirportCode WHERE airports.City = 'Aberdeen '
+SELECT flights.FlightNo FROM flights INNER JOIN airports ON flights.DestAirport = airports.AirportCode WHERE airports.City = 'Aberdeen'
+SELECT flights.FlightNo FROM flights INNER JOIN airports ON flights.SourceAirport = airports.AirportCode WHERE airports.City = 'Aberdeen '
+SELECT COUNT(airports.City) FROM airports INNER JOIN flights ON airports.AirportCode = flights.SourceAirport WHERE airports.City = 'Abilene ' OR airports.City = 'Aberdeen '
+SELECT COUNT(airports.City) FROM airports INNER JOIN flights ON airports.AirportCode = flights.SourceAirport WHERE airports.City = 'Abilene ' OR airports.City = 'Aberdeen '
+SELECT * FROM airports INNER JOIN flights ON airports.AirportCode = flights.DestAirport
+SELECT * FROM airports INNER JOIN flights ON airports.AirportCode = flights.DestAirport
+SELECT COUNT(*) FROM employee
+SELECT COUNT(*) FROM employee
+SELECT * FROM employee
+SELECT employee.Name FROM employee
+SELECT employee.City, COUNT(*) FROM employee GROUP BY employee.City
+SELECT employee.City, COUNT(*) FROM employee GROUP BY employee.City
+SELECT employee.City FROM employee WHERE employee.Age < 30 AND employee.Age > 1
+SELECT employee.City FROM employee WHERE employee.Age < 30 AND employee.Age > 1
+SELECT shop.Location, COUNT(*) FROM shop GROUP BY shop.Location
+SELECT shop.Location, COUNT(*) FROM shop GROUP BY shop.Location
+SELECT MAX(shop.Manager_name) FROM shop
+SELECT MAX(shop.Manager_name) FROM shop
+SELECT
+SELECT MAX(shop.Number_products) FROM shop
+SELECT COUNT(shop.Name) FROM shop
+SELECT * FROM shop
+SELECT AVG(shop.Number_products) FROM employee INNER JOIN hiring ON employee.Employee_ID = hiring.Employee_ID INNER JOIN shop ON hiring.Shop_ID = shop.Shop_ID
+SELECT AVG(shop.Number_products) FROM shop
+SELECT employee.Name FROM employee INNER JOIN evaluation ON employee.Employee_ID = evaluation.Employee_ID
+SELECT * FROM employee INNER JOIN evaluation ON employee.Employee_ID = evaluation.Employee_ID
+SELECT MAX(employee.Name) FROM employee WHERE employee.Age = 1
+SELECT MAX(employee.Name) FROM employee
+SELECT employee.Name FROM employee INNER JOIN evaluation ON employee.Employee_ID = evaluation.Employee_ID
+SELECT employee.Name FROM employee INNER JOIN evaluation ON employee.Employee_ID = evaluation.Employee_ID
+SELECT MAX(hiring.Shop_ID) FROM shop INNER JOIN hiring ON shop.Shop_ID = hiring.Shop_ID INNER JOIN employee ON hiring.Employee_ID = employee.Employee_ID
+SELECT employee.Name, shop.Name FROM shop INNER JOIN hiring ON shop.Shop_ID = hiring.Shop_ID INNER JOIN employee ON hiring.Employee_ID = employee.Employee_ID
+SELECT employee.Name FROM shop INNER JOIN hiring ON shop.Shop_ID = hiring.Shop_ID INNER JOIN employee ON hiring.Employee_ID = employee.Employee_ID
+SELECT * FROM shop INNER JOIN hiring ON shop.Shop_ID = hiring.Shop_ID INNER JOIN employee ON hiring.Employee_ID = employee.Employee_ID WHERE hiring.Is_full_time = FALSE
+SELECT shop.Name, COUNT(*) FROM shop GROUP BY shop.Name
+SELECT shop.Name, COUNT(*) FROM shop GROUP BY shop.Name
+SELECT SUM(evaluation.Bonus) FROM evaluation
+SELECT SUM(evaluation.Bonus) FROM evaluation
+SELECT * FROM hiring
+SELECT * FROM hiring
+SELECT * FROM shop WHERE shop.Number_products < 3000 AND shop.Number_products > 10000
+SELECT shop.District FROM shop WHERE shop.Number_products > 10000 AND shop.Number_products < 3000
+SELECT COUNT(shop.Location) FROM shop
+SELECT COUNT(shop.Location) FROM shop
+SELECT COUNT(*) FROM Documents
+SELECT COUNT(*) FROM Documents
+SELECT Documents.Document_Name, Documents.Document_ID FROM Documents
+SELECT Documents.Document_ID FROM Documents
+SELECT Documents.Document_Name FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID WHERE Documents.Document_Name = 'w'
+SELECT Documents.Template_ID FROM Documents
+SELECT * FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID WHERE Documents.Document_Name = 'Robbin CV'
+SELECT * FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID WHERE Documents.Document_Name = 'Robbin CV'
+SELECT COUNT(*) FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID
+SELECT COUNT(*) FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID
+SELECT COUNT(Templates.Template_Type_Code) FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID WHERE Templates.Template_Details = 'PPT'
+SELECT COUNT(*) FROM Templates WHERE Templates.Template_Type_Code = 'PPT'
+SELECT COUNT(Documents.Template_ID) FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID
+SELECT COUNT(Documents.Template_ID) FROM Documents
+SELECT * FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID
+SELECT MAX(Templates.Template_Details) FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID
+SELECT Documents.Document_ID FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID WHERE Templates.Template_ID > 1
+SELECT Documents.Template_ID FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID
+SELECT Documents.Document_ID FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID
+SELECT Documents.Document_ID FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID
+SELECT COUNT(*) FROM Templates
+SELECT COUNT(*) FROM Templates
+SELECT Templates.Version_Number, Templates.Template_ID FROM Templates
+SELECT Templates.Version_Number, Templates.Template_ID FROM Templates
+SELECT DISTINCT Templates.Template_Type_Code FROM Templates
+SELECT * FROM Ref_Template_Types
+SELECT Templates.Template_Type_Code FROM Templates INNER JOIN Ref_Template_Types ON Templates.Template_Type_Code = Ref_Template_Types.Template_Type_Code WHERE Templates.Template_Type_Code = 'PP' OR Templates.Template_Type_Code = 'PPT'
+SELECT Templates.Template_ID FROM Templates WHERE Templates.Template_Type_Code = 'PPT'
+SELECT COUNT(*) FROM Templates WHERE Templates.Template_Type_Code = 'CV'
+SELECT COUNT(*) FROM Templates WHERE Templates.Template_Details = 'CV'
+SELECT Templates.Version_Number, Templates.Template_Type_Code FROM Templates WHERE Templates.Version_Number = 5
+SELECT Templates.Version_Number, Templates.Template_Type_Code FROM Templates WHERE Templates.Version_Number > 5
+SELECT COUNT(Templates.Template_Type_Code) FROM Templates
+SELECT COUNT(Templates.Template_Type_Code) FROM Templates
+SELECT COUNT(Templates.Template_Type_Code) FROM Templates
+SELECT * FROM Ref_Template_Types INNER JOIN Templates ON Ref_Template_Types.Template_Type_Code = Templates.Template_Type_Code
+SELECT Templates.Template_Type_Code FROM Templates WHERE Templates.Version_Number < 3
+SELECT * FROM Templates INNER JOIN Ref_Template_Types ON Templates.Template_Type_Code = Ref_Template_Types.Template_Type_Code WHERE Templates.Version_Number < 3
+SELECT MIN(Templates.Version_Number) FROM Templates
+SELECT MIN(Templates.Version_Number) FROM Templates
+SELECT Templates.Template_Type_Code FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID WHERE Templates.Template_Type_Code = 'Data base'
+SELECT Templates.Template_Type_Code FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID WHERE Documents.Document_Name = 'Data base'
+SELECT * FROM Templates WHERE Templates.Template_Type_Code = 'BK'
+SELECT * FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID WHERE Documents.Document_Name = 'BK'
+SELECT COUNT(*) FROM Ref_Template_Types
+SELECT COUNT(*) FROM Ref_Template_Types
+SELECT COUNT(*) FROM Ref_Template_Types
+SELECT * FROM Ref_Template_Types
+SELECT Templates.Template_Type_Code FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID
+SELECT * FROM Documents INNER JOIN Templates ON Documents.Template_ID = Templates.Template_ID
+SELECT * FROM Ref_Template_Types
+SELECT * FROM Ref_Template_Types
+SELECT * FROM Ref_Template_Types WHERE Ref_Template_Types.Template_Type_Code = 'AD'
+SELECT Ref_Template_Types.Template_Type_Description FROM Ref_Template_Types
+SELECT * FROM Ref_Template_Types WHERE Ref_Template_Types.Template_Type_Description = 'Book'
+SELECT * FROM Ref_Template_Types WHERE Ref_Template_Types.Template_Type_Description = 'Book'
+SELECT DISTINCT Ref_Template_Types.Template_Type_Description FROM Templates INNER JOIN Ref_Template_Types ON Templates.Template_Type_Code = Ref_Template_Types.Template_Type_Code INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID
+SELECT * FROM Templates INNER JOIN Documents ON Templates.Template_ID = Documents.Template_ID
+SELECT * FROM Templates INNER JOIN Ref_Template_Types ON Templates.Template_Type_Code = Ref_Template_Types.Template_Type_Code WHERE Ref_Template_Types.Template_Type_Description = 'Presentation'
+SELECT Templates.Template_ID FROM Templates WHERE Templates.Template_Details = 'Presentation'
+SELECT SUM(Paragraphs.Paragraph_ID) FROM Paragraphs
+SELECT COUNT(*) FROM Paragraphs
+SELECT COUNT(Documents.Document_Name) FROM Paragraphs INNER JOIN Documents ON Paragraphs.Document_ID = Documents.Document_ID WHERE Documents.Document_Description = 'Summer Show'
+SELECT COUNT(Documents.Document_Name) FROM Paragraphs INNER JOIN Documents ON Paragraphs.Document_ID = Documents.Document_ID WHERE Documents.Document_Name = 'Summer Show'
+SELECT * FROM Paragraphs WHERE Paragraphs.Paragraph_Text = 'Korea'
+SELECT * FROM Paragraphs WHERE Paragraphs.Paragraph_Text = 'Korea'
+SELECT Paragraphs.Paragraph_ID FROM Paragraphs INNER JOIN Documents ON Paragraphs.Document_ID = Documents.Document_ID WHERE Documents.Document_Name = 'Welcome to NY'
+SELECT Documents.Document_ID FROM Paragraphs INNER JOIN Documents ON Paragraphs.Document_ID = Documents.Document_ID WHERE Paragraphs.Paragraph_Text = 'Welcome to NY'
+SELECT Paragraphs.Paragraph_Text FROM Paragraphs INNER JOIN Documents ON Paragraphs.Document_ID = Documents.Document_ID WHERE Paragraphs.Paragraph_Text = 'Customer reviews'
+SELECT Paragraphs.Paragraph_Text FROM Paragraphs INNER JOIN Documents ON Paragraphs.Document_ID = Documents.Document_ID WHERE Paragraphs.Paragraph_Text = 'Customer reviews'
+SELECT COUNT(Documents.Document_Name) FROM Documents INNER JOIN Paragraphs ON Documents.Document_ID = Paragraphs.Document_ID
+SELECT COUNT(Paragraphs.Document_ID) FROM Paragraphs WHERE Paragraphs.Other_Details = 'd.'
+SELECT COUNT(Documents.Document_Description) FROM Paragraphs INNER JOIN Documents ON Paragraphs.Document_ID = Documents.Document_ID
+SELECT COUNT(*) FROM Documents INNER JOIN Paragraphs ON Documents.Document_ID = Paragraphs.Document_ID
+SELECT Paragraphs.Document_ID FROM Paragraphs WHERE Paragraphs.Document_ID >= 2
+SELECT Documents.Document_ID FROM Documents INNER JOIN Paragraphs ON Documents.Document_ID = Paragraphs.Document_ID WHERE Documents.Document_ID = 2
+SELECT MAX(Documents.Document_Name) FROM Paragraphs INNER JOIN Documents ON Paragraphs.Document_ID = Documents.Document_ID
+SELECT * FROM Documents INNER JOIN Paragraphs ON Documents.Document_ID = Paragraphs.Document_ID
+SELECT COUNT(*) FROM Documents INNER JOIN Paragraphs ON Documents.Document_ID = Paragraphs.Document_ID
+SELECT * FROM Documents INNER JOIN Paragraphs ON Documents.Document_ID = Paragraphs.Document_ID
+SELECT * FROM Paragraphs INNER JOIN Documents ON Paragraphs.Document_ID = Documents.Document_ID WHERE Paragraphs.Document_ID = 1 AND Paragraphs.Paragraph_ID = 2
+SELECT Documents.Document_ID FROM Documents INNER JOIN Paragraphs ON Documents.Document_ID = Paragraphs.Document_ID WHERE Paragraphs.Document_ID BETWEEN 1 AND 2
+SELECT * FROM Documents INNER JOIN Paragraphs ON Documents.Document_ID = Paragraphs.Document_ID WHERE Paragraphs.Paragraph_Text = 'Ireland' AND Paragraphs.Paragraph_Text = 'Brazil'
+SELECT Documents.Document_ID FROM Documents INNER JOIN Paragraphs ON Documents.Document_ID = Paragraphs.Document_ID WHERE Documents.Document_Description LIKE '%Brazil%' AND Documents.Document_Name = 'Ireland'
+SELECT COUNT(*) FROM teacher
+SELECT COUNT(*) FROM teacher
+SELECT teacher.Name FROM teacher
+SELECT teacher.Name FROM teacher
+SELECT teacher.Hometown, teacher.Age FROM teacher
+SELECT teacher.Hometown, teacher.Age FROM teacher
+SELECT teacher.Name FROM teacher
+SELECT teacher.Hometown FROM teacher
+SELECT teacher.Name FROM teacher WHERE teacher.Teacher_ID = 32 OR teacher.Teacher_ID = 33
+SELECT teacher.Name FROM teacher WHERE teacher.Teacher_ID = 32 OR teacher.Teacher_ID = 33
+SELECT teacher.Hometown FROM teacher
+SELECT * FROM teacher
+SELECT teacher.Hometown, COUNT(*) FROM teacher GROUP BY teacher.Hometown
+SELECT teacher.Hometown, COUNT(*) FROM teacher GROUP BY teacher.Hometown
+SELECT teacher.Hometown FROM teacher
+SELECT teacher.Hometown FROM teacher
+SELECT teacher.Hometown FROM teacher WHERE teacher.Teacher_ID >= 2
+SELECT * FROM teacher WHERE teacher.Teacher_ID >= 2
+SELECT teacher.Name FROM teacher INNER JOIN course_arrange ON teacher.Teacher_ID = course_arrange.Teacher_ID INNER JOIN course ON course_arrange.Course_ID = course.Course_ID
+SELECT teacher.Name FROM teacher INNER JOIN course_arrange ON teacher.Teacher_ID = course_arrange.Teacher_ID INNER JOIN course ON course_arrange.Course_ID = course.Course_ID
+SELECT teacher.Name FROM teacher INNER JOIN course_arrange ON teacher.Teacher_ID = course_arrange.Teacher_ID INNER JOIN course ON course_arrange.Course_ID = course.Course_ID
+SELECT teacher.Name FROM teacher
+SELECT teacher.Name FROM teacher INNER JOIN course_arrange ON teacher.Teacher_ID = course_arrange.Teacher_ID INNER JOIN course ON course_arrange.Course_ID = course.Course_ID
+SELECT teacher.Name FROM course INNER JOIN course_arrange ON course.Course_ID = course_arrange.Course_ID INNER JOIN teacher ON course_arrange.Teacher_ID = teacher.Teacher_ID
+SELECT COUNT(teacher.Name) FROM teacher INNER JOIN course_arrange ON teacher.Teacher_ID = course_arrange.Teacher_ID INNER JOIN course ON course_arrange.Course_ID = course.Course_ID
+SELECT COUNT(teacher.Name) FROM teacher INNER JOIN course_arrange ON teacher.Teacher_ID = course_arrange.Teacher_ID INNER JOIN course ON course_arrange.Course_ID = course.Course_ID
+SELECT teacher.Name FROM teacher INNER JOIN course_arrange ON teacher.Teacher_ID = course_arrange.Teacher_ID INNER JOIN course ON course_arrange.Course_ID = course.Course_ID WHERE teacher.Teacher_ID >= 2
+SELECT teacher.Name FROM teacher INNER JOIN course_arrange ON teacher.Teacher_ID = course_arrange.Teacher_ID INNER JOIN course ON course_arrange.Course_ID = course.Course_ID WHERE teacher.Teacher_ID >= 2
+SELECT teacher.Name FROM teacher INNER JOIN course_arrange ON teacher.Teacher_ID = course_arrange.Teacher_ID INNER JOIN course ON course_arrange.Course_ID = course.Course_ID
+SELECT teacher.Name FROM teacher INNER JOIN course_arrange ON teacher.Teacher_ID = course_arrange.Teacher_ID INNER JOIN course ON course_arrange.Course_ID = course.Course_ID
+SELECT COUNT(visitor.Age) FROM visitor WHERE visitor.Age < 30
+SELECT visitor.Name FROM visitor WHERE visitor.Level_of_membership > 4
+SELECT AVG(visitor.Age) FROM visitor WHERE visitor.Age > 4
+SELECT * FROM visitor WHERE visitor.Age > 4
+SELECT museum.Name FROM museum
+SELECT * FROM museum WHERE museum.Num_of_Staff = 2009
+SELECT COUNT(museum.Name) FROM museum WHERE museum.Name = 'Plaza Museum'
+SELECT COUNT(museum.Name) FROM museum WHERE museum.Museum_ID = 2010
+SELECT visitor.Age, visitor.Name FROM museum INNER JOIN visit ON museum.Museum_ID = visit.Museum_ID INNER JOIN visitor ON visit.visitor_ID = visitor.ID
+SELECT MAX(museum.Name) FROM visitor INNER JOIN visit ON visitor.ID = visit.visitor_ID INNER JOIN museum ON visit.Museum_ID = museum.Museum_ID
+SELECT museum.Name FROM museum INNER JOIN visit ON museum.Museum_ID = visit.Museum_ID
+SELECT museum.Name FROM museum INNER JOIN visit ON museum.Museum_ID = visit.Museum_ID INNER JOIN visitor ON visit.visitor_ID = visitor.ID
+SELECT visitor.Age, visitor.Name FROM visitor
+SELECT MAX(visit.Total_spent) FROM visit
+SELECT SUM(visitor.Level_of_membership) FROM visitor WHERE visitor.Level_of_membership = 1
+SELECT museum.Name FROM museum INNER JOIN visit ON museum.Museum_ID = visit.Museum_ID INNER JOIN visitor ON visit.visitor_ID = visitor.ID WHERE museum.Museum_ID = 2011 AND museum.Museum_ID = 2009
+SELECT COUNT(visitor.Name) FROM visitor INNER JOIN visit ON visitor.ID = visit.visitor_ID INNER JOIN museum ON visit.Museum_ID = museum.Museum_ID WHERE visit.Museum_ID = 2010
+SELECT * FROM museum WHERE museum.Num_of_Staff = 2008 OR museum.Museum_ID = 2013
+SELECT COUNT(*) FROM players
+SELECT COUNT(*) FROM players
+SELECT COUNT(*) FROM matches
+SELECT COUNT(*) FROM matches
+SELECT players.birth_date, players.first_name FROM players WHERE players.country_code = 'USA' AND players.country_code = 'AND'
+SELECT players.birth_date, players.first_name FROM players WHERE players.country_code = 'USA' AND players.country_code = 'AND'
+SELECT AVG(matches.winner_age) FROM matches INNER JOIN players ON matches.winner_id = players.player_id WHERE players.country_code = 'AND'
+SELECT AVG(matches.winner_age) FROM matches INNER JOIN players ON matches.winner_id = players.player_id WHERE players.country_code = 'AND'
+SELECT AVG(matches.winner_rank_points) FROM matches
+SELECT AVG(matches.winner_rank_points) FROM matches
+SELECT MAX(matches.winner_rank_points) FROM matches
+SELECT * FROM matches
+SELECT COUNT(players.country_code) FROM players
+SELECT COUNT(*) FROM players
+SELECT
+SELECT COUNT(matches.loser_name) FROM matches
+SELECT * FROM matches WHERE matches.winner_rank > 10
+SELECT * FROM matches WHERE matches.winner_rank_points > 10
+SELECT * FROM players WHERE players.country_code = 'AND' AND players.player_id = 2013
+SELECT * FROM players WHERE players.country_code = 'AND' AND players.player_id = 2013
+SELECT COUNT(matches.year) FROM matches WHERE (matches.tourney_date >= '2013-01-01' AND matches.tourney_date < '2014-01-01') OR (matches.tourney_date >= '2016-01-01' AND matches.tourney_date < '2017-01-01')
+SELECT COUNT(*) FROM matches INNER JOIN players ON matches.winner_id = players.player_id WHERE (players.birth_date >= '2013-01-01' AND players.birth_date < '2014-01-01') OR (players.birth_date >= '2016-01-01' AND players.birth_date < '2017-01-01')
+SELECT players.country_code, players.first_name FROM players WHERE players.country_code = 'AND' AND players.country_code = 'AND'
+SELECT players.country_code, players.first_name FROM players WHERE players.country_code = 'AND' AND players.country_code = 'AND'
+SELECT players.country_code, players.first_name FROM players WHERE players.country_code = 'AND'
+SELECT players.country_code, players.first_name FROM players WHERE players.country_code = 'AND'
+SELECT players.birth_date FROM players WHERE players.country_code = 'AND'
+SELECT * FROM players
+SELECT players.last_name FROM players WHERE players.country_code = 'AND'
+SELECT players.birth_date FROM players
+SELECT COUNT(players.country_code) FROM players WHERE players.country_code = 'AND'
+SELECT players.country_code, players.first_name FROM players WHERE players.country_code = 'AND'
+SELECT COUNT(matches.year) FROM matches
+SELECT matches.year FROM matches
+SELECT * FROM rankings INNER JOIN players ON rankings.player_id = players.player_id WHERE players.country_code = 'AND'
+SELECT COUNT(matches.loser_ioc) FROM matches INNER JOIN players ON matches.winner_id = players.player_id INNER JOIN rankings ON players.player_id = rankings.player_id WHERE players.country_code = 'AND'
+SELECT MAX(rankings.ranking_points) FROM rankings INNER JOIN players ON rankings.player_id = players.player_id INNER JOIN matches ON players.player_id = matches.winner_id WHERE matches.tourney_name = 'Australian Open' AND players.country_code = 'AND'
+SELECT * FROM matches WHERE matches.tourney_name = 'Australian Open'
+SELECT MAX(matches.loser_name) FROM matches INNER JOIN players ON matches.loser_id = players.player_id WHERE players.country_code = 'AND'
+SELECT * FROM matches INNER JOIN players ON matches.winner_id = players.player_id WHERE players.country_code = 'AND'
+SELECT AVG(rankings.ranking) FROM rankings INNER JOIN players ON rankings.player_id = players.player_id WHERE players.country_code = 'AND'
+SELECT AVG(rankings.ranking_points) FROM players INNER JOIN rankings ON players.player_id = rankings.player_id WHERE players.country_code = 'AND'
+SELECT SUM(rankings.ranking_points) FROM rankings INNER JOIN players ON rankings.player_id = players.player_id WHERE players.country_code = 'AND'
+SELECT SUM(rankings.ranking_points) FROM players INNER JOIN rankings ON players.player_id = rankings.player_id WHERE players.country_code = 'AND'
+SELECT COUNT(*) FROM players
+SELECT COUNT(*) FROM players
+SELECT MAX(players.country_code) FROM players
+SELECT * FROM players
+SELECT * FROM players WHERE players.player_id > 50
+SELECT * FROM players WHERE players.player_id > 50
+SELECT rankings.ranking_date, COUNT(rankings.tours) FROM rankings GROUP BY rankings.ranking_date
+SELECT rankings.ranking_date, COUNT(rankings.tours) FROM rankings GROUP BY rankings.ranking_date
+SELECT matches.year, COUNT(*) FROM matches GROUP BY matches.year
+SELECT COUNT(matches.year) FROM matches INNER JOIN players ON matches.winner_id = players.player_id
+SELECT * FROM matches INNER JOIN players ON matches.winner_id = players.player_id WHERE matches.loser_rank = 3 AND players.country_code = 'AND'
+SELECT * FROM matches INNER JOIN players ON matches.winner_id = players.player_id WHERE matches.loser_rank = 3 AND players.country_code = 'AND'
+SELECT COUNT(players.hand) FROM matches INNER JOIN players ON matches.winner_id = players.player_id WHERE matches.tourney_name = 'WTA Championships' AND players.country_code = 'AND'
+SELECT COUNT(players.hand) FROM matches INNER JOIN players ON matches.winner_id = players.player_id WHERE matches.tourney_name = 'WTA Championships'
+SELECT MAX(players.birth_date) FROM players WHERE players.country_code = 'AND'
+SELECT players.birth_date, players.first_name FROM players INNER JOIN matches ON players.player_id = matches.winner_id WHERE players.country_code = 'AND'
+SELECT players.hand, COUNT(*) FROM players GROUP BY players.hand
+SELECT players.hand, COUNT(*) FROM players GROUP BY players.hand
+SELECT COUNT(*) FROM ship WHERE ship.disposition_of_ship = 'Captured'
+SELECT * FROM battle INNER JOIN ship ON battle.id = ship.lost_in_battle
+SELECT battle."date", battle.name FROM battle
+SELECT MAX(death.injured) FROM death
+SELECT
+SELECT ship.tonnage FROM death INNER JOIN ship ON death.caused_by_ship_id = ship.id WHERE ship.tonnage = 't'
+SELECT battle.bulgarian_commander, battle.name FROM battle WHERE battle.bulgarian_commander <> 'Boril'
+SELECT battle.name, battle.id FROM battle INNER JOIN ship ON battle.id = ship.lost_in_battle WHERE ship.name = 'Brig'
+SELECT SUM(battle.id) FROM battle WHERE battle.id > 10
+SELECT SUM(ship.lost_in_battle) FROM ship
+SELECT DISTINCT battle.latin_commander FROM battle WHERE battle.name = 'Kaloyan'
+SELECT COUNT(battle.result) FROM battle
+SELECT COUNT(ship.tonnage) FROM ship INNER JOIN battle ON ship.lost_in_battle = battle.id WHERE ship.disposition_of_ship = '225'
+SELECT battle.name, battle."date" FROM ship INNER JOIN battle ON ship.lost_in_battle = battle.id WHERE ship.location = 'HMS Atalanta' AND ship.location = 'Lettice'
+SELECT battle.bulgarian_commander, battle.name FROM battle INNER JOIN ship ON battle.id = ship.lost_in_battle WHERE battle.bulgarian_commander = 'English Channel'
+SELECT death.note FROM death WHERE death.note = 'East'
+SELECT * FROM Addresses WHERE Addresses.address_id = 2
+SELECT * FROM Addresses
+SELECT SUM(Courses.course_id) FROM Courses
+SELECT COUNT(*) FROM Courses
+SELECT * FROM Courses
+SELECT * FROM Courses
+SELECT * FROM Addresses WHERE Addresses.city = 'Port Chelsea'
+SELECT * FROM Addresses WHERE Addresses.city = 'Port Chelsea'
+SELECT COUNT(Departments.department_name) FROM Departments
+SELECT COUNT(*) FROM Departments
+SELECT COUNT(*) FROM Departments
+SELECT COUNT(*) FROM Departments
+SELECT
+SELECT
+SELECT COUNT(*) FROM Departments
+SELECT COUNT(*) FROM Departments
+SELECT * FROM Sections
+SELECT * FROM Sections
+SELECT * FROM Courses INNER JOIN Sections ON Courses.course_id = Sections.course_id WHERE Courses.course_id <= 2
+SELECT Courses.course_id FROM Courses INNER JOIN Sections ON Courses.course_id = Sections.course_id WHERE Courses.course_id < 2
+SELECT
+SELECT * FROM Sections
+SELECT * FROM Semesters INNER JOIN Student_Enrolment ON Semesters.semester_id = Student_Enrolment.semester_id INNER JOIN Students ON Student_Enrolment.student_id = Students.student_id
+SELECT * FROM Semesters INNER JOIN Student_Enrolment ON Semesters.semester_id = Student_Enrolment.semester_id INNER JOIN Students ON Student_Enrolment.student_id = Students.student_id WHERE Students.permanent_address_id = 1
+SELECT * FROM Departments
+SELECT * FROM Departments WHERE Departments.department_id = 1
+SELECT * FROM Degree_Programs INNER JOIN Student_Enrolment ON Degree_Programs.degree_program_id = Student_Enrolment.degree_program_id INNER JOIN Semesters ON Student_Enrolment.semester_id = Semesters.semester_id WHERE Student_Enrolment.semester_id = 2 AND Student_Enrolment.semester_id = 1
+SELECT Students.last_name, Students.student_id FROM Students INNER JOIN Student_Enrolment ON Students.student_id = Student_Enrolment.student_id WHERE Students.permanent_address_id = 2 AND Student_Enrolment.semester_id = 1
+SELECT * FROM Degree_Programs WHERE Degree_Programs.degree_summary_name = 'Bachelor'
+SELECT * FROM Degree_Programs WHERE Degree_Programs.degree_summary_name = 'Bachelor'
+SELECT COUNT(*) FROM Students
+SELECT COUNT(Degree_Programs.degree_summary_name) FROM Degree_Programs
+SELECT COUNT(*) FROM Students
+SELECT * FROM Students
+SELECT COUNT(Students.first_name) FROM Students
+SELECT COUNT(Students.last_name) FROM Students
+SELECT Semesters.semester_name FROM Semesters INNER JOIN Student_Enrolment ON Semesters.semester_id = Student_Enrolment.semester_id INNER JOIN Students ON Student_Enrolment.student_id = Students.student_id
+SELECT * FROM Semesters INNER JOIN Student_Enrolment ON Semesters.semester_id = Student_Enrolment.semester_id INNER JOIN Students ON Student_Enrolment.student_id = Students.student_id
+SELECT Courses.course_name FROM Courses
+SELECT * FROM Courses
+SELECT COUNT(*) FROM Courses
+SELECT * FROM Courses
+SELECT * FROM Degree_Programs INNER JOIN Student_Enrolment ON Degree_Programs.degree_program_id = Student_Enrolment.degree_program_id INNER JOIN Students ON Student_Enrolment.student_id = Students.student_id INNER JOIN Addresses ON Students.permanent_address_id = Addresses.address_id WHERE Addresses.state_province_county = 'NorthCarolina'
+SELECT Students.last_name FROM Students INNER JOIN Addresses ON Students.permanent_address_id = Addresses.address_id WHERE Addresses.state_province_county = 'NorthCarolina'
+SELECT * FROM Courses WHERE Courses.course_id >= 2
+SELECT * FROM Transcripts WHERE Transcripts.transcript_id >= 2
+SELECT COUNT(Students.last_name) FROM Students WHERE Students.last_name = 'Ward' AND Students.first_name = 'Timmothy'
+SELECT * FROM Students WHERE Students.last_name = 'Ward' AND Students.first_name = 'Timmothy'
+SELECT Students.first_name FROM Students
+SELECT Students.last_name FROM Students
+SELECT Students.first_name FROM Students
+SELECT Students.last_name FROM Students
+SELECT Students.permanent_address_id FROM Students
+SELECT Students.first_name FROM Students WHERE Students.permanent_address_id <> 1
+SELECT COUNT(*) FROM Students
+SELECT Addresses.line_1, Addresses.line_2 FROM Students INNER JOIN Addresses ON Students.current_address_id = Addresses.address_id
+SELECT AVG(Transcripts.transcript_id) FROM Transcripts
+SELECT AVG(Transcripts.transcript_id) FROM Transcripts
+SELECT * FROM Transcripts
+SELECT * FROM Transcripts
+SELECT COUNT(*) FROM Transcripts
+SELECT COUNT(*) FROM Transcripts
+SELECT * FROM Transcripts
+SELECT * FROM Transcripts
+SELECT COUNT(*) FROM Courses
+SELECT MAX(Courses.other_details) FROM Courses
+SELECT COUNT(*) FROM Transcripts WHERE Transcripts.other_details = 'the id.'
+SELECT COUNT(*) FROM Transcripts
+SELECT * FROM Semesters INNER JOIN Student_Enrolment ON Semesters.semester_id = Student_Enrolment.semester_id INNER JOIN Students ON Student_Enrolment.student_id = Students.student_id INNER JOIN Degree_Programs ON Student_Enrolment.degree_program_id = Degree_Programs.degree_program_id WHERE Degree_Programs.degree_summary_name = 'Master'
+SELECT * FROM Semesters INNER JOIN Student_Enrolment ON Semesters.semester_id = Student_Enrolment.semester_id INNER JOIN Students ON Student_Enrolment.student_id = Students.student_id INNER JOIN Degree_Programs ON Student_Enrolment.degree_program_id = Degree_Programs.degree_program_id WHERE Degree_Programs.degree_summary_name = 'Master'
+SELECT COUNT(Students.ssn) FROM Addresses INNER JOIN Students ON Addresses.address_id = Students.permanent_address_id
+SELECT * FROM Addresses INNER JOIN Students ON Addresses.address_id = Students.permanent_address_id
+SELECT * FROM Students
+SELECT * FROM Students
+SELECT * FROM Sections
+SELECT * FROM Sections
+SELECT Students.first_name FROM Students INNER JOIN Addresses ON Students.current_address_id = Addresses.address_id WHERE Addresses.country = 'Haiti' OR Students.student_id = 9700166582
+SELECT Students.first_name FROM Students INNER JOIN Addresses ON Students.current_address_id = Addresses.address_id WHERE Addresses.country = 'Haiti' OR Students.student_id = 9700166582
+SELECT Cartoon.Title FROM Cartoon
+SELECT Cartoon.Title FROM Cartoon
+SELECT * FROM Cartoon WHERE Cartoon.Directed_by = 'Ben Jones'
+SELECT * FROM Cartoon WHERE Cartoon.Directed_by = 'Ben Jones'
+SELECT COUNT(Cartoon.Written_by) FROM Cartoon WHERE Cartoon.Written_by = 'Joseph Kuhr'
+SELECT COUNT(*) FROM Cartoon WHERE Cartoon.Written_by = 'Joseph Kuhr'
+SELECT Cartoon.Title FROM Cartoon
+SELECT * FROM Cartoon
+SELECT Cartoon.Title FROM Cartoon WHERE Cartoon.Directed_by = 'Ben Jones' OR Cartoon.Title = 'Brandon Vietti'
+SELECT Cartoon.Title FROM Cartoon WHERE Cartoon.Directed_by = 'Ben Jones' OR Cartoon.Directed_by = 'Brandon Vietti'
+SELECT COUNT(TV_Channel.Country) FROM TV_Channel
+SELECT COUNT(TV_Channel.Country) FROM TV_Channel
+SELECT COUNT(TV_Channel.series_name) FROM TV_Channel
+SELECT COUNT(TV_Channel.Content) FROM TV_Channel
+SELECT TV_Channel.Content FROM TV_Channel WHERE TV_Channel.Content = 'Sky Radio'
+SELECT * FROM TV_Channel WHERE TV_Channel.series_name = 'Sky Radio'
+SELECT TV_Channel.Package_Option FROM TV_Channel WHERE TV_Channel.Package_Option = 'Sky Radio'
+SELECT TV_Channel.Package_Option FROM TV_Channel WHERE TV_Channel.series_name = 'Sky Radio'
+SELECT COUNT(*) FROM TV_Channel WHERE TV_Channel.Language = 'English'
+SELECT COUNT(*) FROM TV_Channel WHERE TV_Channel.Language = 'English'
+SELECT COUNT(TV_Channel.Language) FROM TV_Channel
+SELECT COUNT(*) FROM Cartoon WHERE Cartoon.Channel = 'TV Channels'
+SELECT TV_Channel.Language, COUNT(*) FROM TV_Channel GROUP BY TV_Channel.Language
+SELECT TV_Channel.Language, COUNT(*) FROM TV_Channel GROUP BY TV_Channel.Language
+SELECT * FROM TV_Channel WHERE TV_Channel.series_name = 'The Rise of the Blue Beetle!'
+SELECT TV_Channel.series_name FROM TV_Channel INNER JOIN Cartoon ON TV_Channel.id = Cartoon.Channel WHERE TV_Channel.series_name = 'The Rise of the Blue Beetle'
+SELECT TV_Channel.series_name FROM Cartoon INNER JOIN TV_Channel ON Cartoon.Channel = TV_Channel.id WHERE TV_Channel.series_name = 'Sky Radio'
+SELECT TV_Channel.series_name FROM TV_Channel INNER JOIN Cartoon ON TV_Channel.id = Cartoon.Channel WHERE TV_Channel.series_name = 'Sky Radio'
+SELECT TV_series.Episode FROM TV_series
+SELECT * FROM TV_series
+SELECT MAX(TV_series.Rating) FROM TV_series WHERE TV_series.Rating = 'Episode'
+SELECT TV_series.Episode FROM TV_series WHERE TV_series.Weekly_Rank = 3
+SELECT MAX(TV_series.Share) FROM TV_series
+SELECT MAX(TV_series.Share) FROM TV_series
+SELECT TV_series.Air_Date FROM TV_series WHERE TV_series.Air_Date = 'A Love of a Lifetime'
+SELECT * FROM TV_series WHERE TV_series.Episode = 'A Love of a Lifetime'
+SELECT * FROM TV_series WHERE TV_series.Episode = 'A Love of a Lifetime'
+SELECT * FROM TV_series WHERE TV_series.Episode = 'A Love of a Lifetime'
+SELECT * FROM TV_Channel WHERE TV_Channel.Language = 'A Love of a Lifetime' AND TV_Channel.series_name = 'Episode'
+SELECT * FROM TV_series WHERE TV_series.Episode = 'A Love of a Lifetime'
+SELECT TV_Channel.series_name FROM TV_series INNER JOIN TV_Channel ON TV_series.Channel = TV_Channel.id WHERE TV_Channel.series_name = 'Sky Radio'
+SELECT * FROM TV_Channel INNER JOIN TV_series ON TV_Channel.id = TV_series.Channel WHERE TV_Channel.series_name = 'Sky Radio'
+SELECT COUNT(Cartoon.Directed_by) FROM Cartoon
+SELECT COUNT(*) FROM Cartoon
+SELECT Cartoon.Channel, Cartoon.Production_code FROM Cartoon
+SELECT Cartoon.Channel, Cartoon.Production_code FROM Cartoon
+SELECT TV_Channel.series_name FROM TV_Channel
+SELECT * FROM TV_Channel WHERE TV_Channel.Package_Option = 'Option'
+SELECT TV_Channel.Country FROM Cartoon INNER JOIN TV_Channel ON Cartoon.Channel = TV_Channel.id WHERE Cartoon.Written_by = 'Todd Casey'
+SELECT * FROM Cartoon WHERE Cartoon.Written_by = 'Todd Casey'
+SELECT TV_Channel.Country FROM TV_Channel INNER JOIN Cartoon ON TV_Channel.id = Cartoon.Channel WHERE Cartoon.Written_by = 'Todd Casey'
+SELECT * FROM Cartoon WHERE Cartoon.Written_by = 'Todd Casey'
+SELECT TV_Channel.Country, TV_Channel.series_name FROM TV_Channel INNER JOIN Cartoon ON TV_Channel.id = Cartoon.Channel WHERE Cartoon.Directed_by = 'Ben Jones' AND Cartoon.Directed_by = 'Michael Chang'
+SELECT TV_Channel.Country, TV_Channel.series_name FROM TV_Channel INNER JOIN Cartoon ON TV_Channel.id = Cartoon.Channel WHERE Cartoon.Directed_by = 'Ben Jones' AND Cartoon.Directed_by = 'Michael Chang'
+SELECT * FROM TV_Channel WHERE TV_Channel.Language <> 'English'
+SELECT TV_Channel.Country FROM TV_Channel WHERE TV_Channel.Language <> 'English'
+SELECT TV_Channel.Country FROM TV_Channel
+SELECT TV_Channel.id FROM TV_Channel
+SELECT * FROM Cartoon WHERE Cartoon.Directed_by = 'the id of tv' AND Cartoon.Directed_by = 'Ben Jones'
+SELECT Cartoon.id FROM TV_Channel INNER JOIN Cartoon ON TV_Channel.id = Cartoon.Channel WHERE Cartoon.Directed_by = 'Ben Jones'
+SELECT TV_Channel.Package_Option FROM TV_Channel INNER JOIN Cartoon ON TV_Channel.id = Cartoon.Channel WHERE TV_Channel.Package_Option = 'Option'
+SELECT TV_Channel.Package_Option FROM TV_Channel INNER JOIN Cartoon ON TV_Channel.id = Cartoon.Channel WHERE TV_Channel.Package_Option = 'Option'
+SELECT COUNT(*) FROM poker_player
+SELECT COUNT(*) FROM poker_player
+SELECT poker_player.Earnings FROM poker_player
+SELECT poker_player.Earnings FROM poker_player
+SELECT poker_player.Best_Finish, poker_player.Final_Table_Made FROM poker_player
+SELECT poker_player.Best_Finish, poker_player.Final_Table_Made FROM poker_player
+SELECT AVG(poker_player.Earnings) FROM poker_player
+SELECT AVG(poker_player.Earnings) FROM poker_player
+SELECT MAX(poker_player.Earnings) FROM poker_player
+SELECT MAX(poker_player.Earnings) FROM poker_player
+SELECT MAX(poker_player.Final_Table_Made) FROM poker_player WHERE poker_player.Earnings < 200000
+SELECT MAX(poker_player.Final_Table_Made) FROM poker_player WHERE poker_player.Earnings < 200000
+SELECT people.Name FROM poker_player INNER JOIN people ON poker_player.People_ID = people.People_ID
+SELECT people.Name FROM poker_player INNER JOIN people ON poker_player.People_ID = people.People_ID
+SELECT poker_player.Earnings FROM poker_player WHERE poker_player.Earnings > 300000
+SELECT poker_player.Earnings FROM poker_player WHERE poker_player.Earnings > 300000
+SELECT poker_player.Final_Table_Made FROM poker_player INNER JOIN people ON poker_player.People_ID = people.People_ID
+SELECT COUNT(*) FROM poker_player INNER JOIN people ON poker_player.People_ID = people.People_ID
+SELECT MIN(poker_player.Earnings) FROM poker_player INNER JOIN people ON poker_player.People_ID = people.People_ID
+SELECT MIN(poker_player.Earnings) FROM poker_player INNER JOIN people ON poker_player.People_ID = people.People_ID
+SELECT poker_player.Money_Rank FROM poker_player
+SELECT MAX(poker_player.Money_Rank) FROM poker_player INNER JOIN people ON poker_player.People_ID = people.People_ID
+SELECT AVG(poker_player.Earnings) FROM poker_player WHERE poker_player.Earnings > 200
+SELECT AVG(poker_player.Earnings) FROM poker_player WHERE poker_player.Earnings = 200
+SELECT poker_player.Earnings, people.Name FROM poker_player INNER JOIN people ON poker_player.People_ID = people.People_ID
+SELECT poker_player.Earnings FROM poker_player INNER JOIN people ON poker_player.People_ID = people.People_ID
+SELECT COUNT(people.Nationality) FROM people
+SELECT people.Nationality, COUNT(*) FROM people GROUP BY people.Nationality
+SELECT people.Nationality FROM people
+SELECT people.Nationality FROM people
+SELECT people.Nationality FROM people WHERE people.Height >= 2
+SELECT people.Nationality FROM people WHERE people.Height = 2
+SELECT people.Birth_Date, people.Name FROM people
+SELECT people.Birth_Date, people.Name FROM people
+SELECT people.Nationality FROM people WHERE people.Nationality <> 'Russia'
+SELECT people.Name FROM people WHERE people.Nationality <> 'Russia'
+SELECT people.Name FROM poker_player INNER JOIN people ON poker_player.People_ID = people.People_ID
+SELECT people.Name FROM people
+SELECT COUNT(people.Nationality) FROM people
+SELECT COUNT(people.Nationality) FROM people
+SELECT COUNT(AREA_CODE_STATE.state) FROM AREA_CODE_STATE
+SELECT * FROM CONTESTANTS
+SELECT VOTES.phone_number, VOTES.vote_id FROM VOTES
+SELECT MIN(AREA_CODE_STATE.area_code) FROM AREA_CODE_STATE
+SELECT VOTES.created FROM VOTES WHERE VOTES.state = 'CA'
+SELECT * FROM CONTESTANTS WHERE CONTESTANTS.contestant_name <> 'Jessie Alloway'
+SELECT DISTINCT VOTES.created, VOTES.state FROM VOTES
+SELECT CONTESTANTS.contestant_number FROM VOTES INNER JOIN CONTESTANTS ON VOTES.contestant_number = CONTESTANTS.contestant_number WHERE VOTES.phone_number >= 2
+SELECT * FROM VOTES INNER JOIN CONTESTANTS ON VOTES.contestant_number = CONTESTANTS.contestant_number
+SELECT COUNT(VOTES.state) FROM VOTES WHERE VOTES.state = 'NY' OR VOTES.state = 'CA'
+SELECT COUNT(*) FROM VOTES INNER JOIN CONTESTANTS ON VOTES.contestant_number = CONTESTANTS.contestant_number
+SELECT AREA_CODE_STATE.area_code FROM VOTES INNER JOIN AREA_CODE_STATE ON VOTES.state = AREA_CODE_STATE.state
+SELECT VOTES.phone_number, VOTES.created FROM VOTES INNER JOIN CONTESTANTS ON VOTES.contestant_number = CONTESTANTS.contestant_number WHERE VOTES.state = 'Tabatha Gehling'
+SELECT AREA_CODE_STATE.area_code FROM VOTES INNER JOIN CONTESTANTS ON VOTES.contestant_number = CONTESTANTS.contestant_number INNER JOIN AREA_CODE_STATE ON VOTES.state = AREA_CODE_STATE.state WHERE VOTES.state = 'Kelly Clauss' AND VOTES.state = 'Tabatha Gehling'
+SELECT * FROM CONTESTANTS WHERE CONTESTANTS.contestant_name LIKE '%Al%'
+SELECT country.Name FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.Population = 1950 AND city.CountryCode = 'ARE'
+SELECT * FROM city WHERE city.Population = 1950
+SELECT COUNT(*) FROM country WHERE country.GovernmentForm = 'Republic'
+SELECT COUNT(*) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.GovernmentForm = 'Republic' AND city.CountryCode = 'ARE'
+SELECT SUM(country.SurfaceArea) FROM country WHERE country.Region = 'Caribbean'
+SELECT country.SurfaceArea FROM country WHERE country.Region = 'Caribbean'
+SELECT * FROM country WHERE country.LocalName = 'Anguilla'
+SELECT * FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.LocalName = 'Anguilla'
+SELECT country.Region FROM city INNER JOIN country ON city.CountryCode = country.Code WHERE city.District = 'Kabul'
+SELECT * FROM country WHERE country.Region = 'Kabul'
+SELECT * FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE country.LocalName = 'Aruba'
+SELECT * FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE country.LocalName = 'Aruba'
+SELECT * FROM city INNER JOIN country ON city.CountryCode = country.Code WHERE country.Name = 'Brazil' AND city.CountryCode = 'ARE'
+SELECT * FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.Name = 'Brazil' AND city.CountryCode = 'AND'
+SELECT * FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.LocalName = 'Angola' AND city.CountryCode = 'ARE'
+SELECT * FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.LocalName = 'Angola' AND city.CountryCode = 'AND'
+SELECT AVG(country.LifeExpectancy) FROM country WHERE country.Region = 'Central Africa'
+SELECT AVG(country.LifeExpectancy) FROM country WHERE country.Region = 'Central Africa'
+SELECT country.LifeExpectancy FROM country WHERE country.Continent = 'Asia'
+SELECT MIN(country.LifeExpectancy) FROM country WHERE country.Continent = 'Asia'
+SELECT MAX(city.Population) FROM city WHERE city.CountryCode = 'AND'
+SELECT MAX(country.GNP) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.Continent = 'Asia' AND city.CountryCode = 'AND'
+SELECT AVG(country.LifeExpectancy) FROM country WHERE country.Continent = 'Africa' AND country.GovernmentForm = 'Republic'
+SELECT AVG(country.LifeExpectancy) FROM country WHERE country.Continent = 'Africa' AND country.GovernmentForm = 'Republic'
+SELECT SUM(country.SurfaceArea) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.Continent = 'Asia' AND country.Continent = 'Europe'
+SELECT SUM(country.SurfaceArea) FROM country WHERE country.Continent = 'Asia' OR country.Continent = 'Europe'
+SELECT COUNT(city.District) FROM city INNER JOIN country ON city.CountryCode = country.Code WHERE country.LocalName = 'Nederland'
+SELECT SUM(city.Population) FROM city INNER JOIN country ON city.CountryCode = country.Code WHERE country.LocalName = 'Nederland'
+SELECT SUM(country.GNP) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.GovernmentForm = 'US Territory' AND city.CountryCode = 'AND'
+SELECT SUM(country.GNP) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.GovernmentForm = 'US Territory' AND city.CountryCode = 'ARE'
+SELECT COUNT(city.CountryCode) FROM city WHERE city.CountryCode = 'ARE'
+SELECT COUNT(countrylanguage.Language) FROM countrylanguage
+SELECT COUNT(*) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.Continent = 'Africa' AND city.CountryCode = 'ARE'
+SELECT COUNT(*) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.Continent = 'Africa' AND city.CountryCode = 'ARE'
+SELECT COUNT(countrylanguage.Language) FROM countrylanguage INNER JOIN country ON countrylanguage.CountryCode = country.Code WHERE country.LocalName = 'Aruba'
+SELECT COUNT(countrylanguage.Language) FROM countrylanguage INNER JOIN country ON countrylanguage.CountryCode = country.Code INNER JOIN city ON country.Code = city.CountryCode WHERE country.LocalName = 'Aruba' AND city.CountryCode = 'ARE'
+SELECT COUNT(countrylanguage.Language) FROM countrylanguage INNER JOIN country ON countrylanguage.CountryCode = country.Code WHERE country.Name = 'Afghanistan'
+SELECT COUNT(countrylanguage.Language) FROM countrylanguage INNER JOIN country ON countrylanguage.CountryCode = country.Code INNER JOIN city ON country.Code = city.CountryCode WHERE country.Name = 'Afghanistan' AND city.CountryCode = 'ARE'
+SELECT MAX(countrylanguage.Language) FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode
+SELECT MAX(countrylanguage.Language) FROM countrylanguage
+SELECT * FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode
+SELECT * FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode
+SELECT * FROM country WHERE country.LocalName = 'Dutch' AND country.Name = 'English'
+SELECT COUNT(city.CountryCode) FROM city WHERE city.CountryCode = 'Dutch' AND city.CountryCode = 'English'
+SELECT * FROM city WHERE city.CountryCode = 'French' AND city.Name = 'English'
+SELECT * FROM city WHERE city.CountryCode = 'French' AND city.Name = 'English'
+SELECT * FROM city WHERE city.CountryCode = 'French' AND city.Name = 'English'
+SELECT country.Name FROM countrylanguage INNER JOIN country ON countrylanguage.CountryCode = country.Code WHERE countrylanguage.IsOfficial = 'English' AND countrylanguage.Language = 'French'
+SELECT COUNT(country.Continent) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.Continent = 'Chinese'
+SELECT COUNT(*) FROM country WHERE country.Continent = 'Chinese'
+SELECT * FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.Region = 'Dutch' OR country.Region = 'English'
+SELECT * FROM country WHERE country.Region = 'Dutch' OR country.Region = 'English'
+SELECT * FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode INNER JOIN city ON country.Code = city.CountryCode WHERE countrylanguage.Language = 'Dutch' OR countrylanguage.Language = 'English'
+SELECT * FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE countrylanguage.IsOfficial = 'Dutch' OR countrylanguage.Language = 'English'
+SELECT * FROM countrylanguage WHERE countrylanguage.Language = 'Asian'
+SELECT MAX(countrylanguage.Language) FROM countrylanguage WHERE countrylanguage.IsOfficial = 'Asian'
+SELECT countrylanguage.Language FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE country.GovernmentForm = 'Republic' AND country.Capital = 1
+SELECT countrylanguage.Language FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE country.GovernmentForm = 'Republic'
+SELECT MAX(city.Population) FROM city WHERE city.District = 'English'
+SELECT * FROM city WHERE city.District = 'English'
+SELECT MAX(country.Population) FROM country
+SELECT MAX(country.LifeExpectancy) FROM country WHERE country.Continent = 'Asian'
+SELECT AVG(country.LifeExpectancy) FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE countrylanguage.IsOfficial = 'English'
+SELECT AVG(country.LifeExpectancy) FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE countrylanguage.IsOfficial = 'English'
+SELECT
+SELECT COUNT(*) FROM country WHERE country.Code2 <> 'English'
+SELECT country.HeadOfState, countrylanguage.IsOfficial FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE country.HeadOfState = 'Beatrix'
+SELECT country.HeadOfState, countrylanguage.Language FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE country.HeadOfState = 'Beatrix'
+SELECT COUNT(countrylanguage.IsOfficial) FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode INNER JOIN city ON country.Code = city.CountryCode WHERE country.Capital = 1930 AND city.CountryCode = 'ARE'
+SELECT * FROM country WHERE country.Capital = 1930
+SELECT * FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.Continent = 'Europe' AND city.CountryCode = 'ARE'
+SELECT * FROM country WHERE country.Continent = 'Europe'
+SELECT * FROM country WHERE country.Continent < 'Asia' AND country.Continent = 'Africa'
+SELECT * FROM country WHERE country.Continent = 'Africa' AND country.Continent = 'Asia'
+SELECT * FROM country WHERE country.Continent > 'Africa' AND country.Continent = 'Asian'
+SELECT * FROM country WHERE country.Continent > 'Africa' AND country.Continent = 'Asian'
+SELECT city.CountryCode FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE city.CountryCode = 'ARE' AND city.CountryCode <> 'English'
+SELECT city.CountryCode FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE city.CountryCode <> 'English'
+SELECT countrylanguage.Language, city.CountryCode FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode INNER JOIN city ON country.Code = city.CountryCode WHERE countrylanguage.Language = 'English' AND city.CountryCode = 'ARE'
+SELECT city.CountryCode FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode INNER JOIN city ON country.Code = city.CountryCode WHERE countrylanguage.Language <> 'English' AND city.CountryCode = 'ARE'
+SELECT country.Code FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.GovernmentForm <> 'English' AND country.GovernmentForm <> 'Republic'
+SELECT country.Code FROM country WHERE country.GovernmentForm <> 'Republic' AND country.GovernmentForm <> 'English'
+SELECT * FROM city INNER JOIN country ON city.CountryCode = country.Code INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE countrylanguage.Language = 'European' AND countrylanguage.Language = 'English'
+SELECT city.Name FROM city WHERE city.Name = 'English' AND city.CountryCode = 'ARE'
+SELECT * FROM city INNER JOIN country ON city.CountryCode = country.Code INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE country.GovernmentForm = 'Chinese' AND countrylanguage.IsOfficial = 'Asian'
+SELECT city.Name FROM city WHERE city.Name = 'Chinese' AND city.CountryCode = 'AND'
+SELECT MIN(country.Name) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE city.CountryCode = 'ARE' AND city.CountryCode = 'AND'
+SELECT MIN(country.SurfaceArea) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE city.CountryCode = 'AND'
+SELECT MAX(country.Name) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE city.CountryCode = 'ARE' AND city.CountryCode = 'AND'
+SELECT MAX(country.HeadOfState) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE city.CountryCode = 'AND'
+SELECT * FROM country WHERE country.Capital >= 3
+SELECT COUNT(country.Name) FROM country WHERE country.Capital > 2
+SELECT AVG(city.Population) FROM city
+SELECT AVG(city.Population) FROM city
+SELECT AVG(city.Population) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.LifeExpectancy = 72 AND city.CountryCode = 'AND'
+SELECT AVG(country.LifeExpectancy) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.LifeExpectancy > 72 AND city.CountryCode = 'ARE'
+SELECT AVG(country.LifeExpectancy) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.LifeExpectancy = 72 AND city.CountryCode = 'AND'
+SELECT AVG(country.LifeExpectancy) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.LifeExpectancy < 72 AND city.CountryCode = 'AND'
+SELECT MAX(country.Name) FROM country WHERE country.Capital = 5
+SELECT MAX(country.SurfaceArea) FROM country WHERE country.SurfaceArea = 5
+SELECT MAX(country.Population) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.Population = 3 AND city.CountryCode = 'ARE'
+SELECT country.Name FROM country WHERE country.Capital = 3
+SELECT MIN(city.Population) FROM city WHERE city.Population = 3 AND city.CountryCode = 'ARE'
+SELECT country.Name FROM country WHERE country.Population = 3
+SELECT COUNT(*) FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.Continent = 'Asia' AND city.CountryCode = 'ARE'
+SELECT COUNT(*) FROM country WHERE country.Continent = 'Asia'
+SELECT country.Name FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.Population = 80000 AND country.Continent = 'Europe'
+SELECT * FROM country INNER JOIN city ON country.Code = city.CountryCode WHERE country.Population = 80000 AND country.Continent = 'Europe'
+SELECT SUM(country.Population) FROM country WHERE country.Population > 3000 AND country.Continent = 'North America'
+SELECT AVG(country.SurfaceArea) FROM country WHERE country.Continent = 'North America' AND country.SurfaceArea > 3000
+SELECT * FROM city WHERE city.Population BETWEEN 160000 AND 900000 AND city.CountryCode = 'ARE'
+SELECT city.Name FROM city WHERE city.Population BETWEEN 160000 AND 900000 AND city.CountryCode = 'AND'
+SELECT MAX(countrylanguage.Language) FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode
+SELECT countrylanguage.Language FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode
+SELECT MAX(countrylanguage.Language) FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode
+SELECT MAX(country.GovernmentForm) FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode INNER JOIN city ON country.Code = city.CountryCode WHERE city.CountryCode = 'ARE' AND city.CountryCode = 'ARE'
+SELECT SUM(countrylanguage.Percentage) FROM countrylanguage INNER JOIN country ON countrylanguage.CountryCode = country.Code WHERE country.Continent = 'Spanish'
+SELECT COUNT(countrylanguage.Language) FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode WHERE countrylanguage.Language = 'Spanish'
+SELECT MAX(country.Code2) FROM country INNER JOIN countrylanguage ON country.Code = countrylanguage.CountryCode INNER JOIN city ON country.Code = city.CountryCode WHERE country.Code = 'Spanish' AND city.CountryCode = 'ARE'
+SELECT country.Code FROM country WHERE country.Code = 'Spanish'
+SELECT COUNT(*) FROM conductor
+SELECT COUNT(*) FROM conductor
+SELECT conductor.Age FROM conductor
+SELECT conductor.Age FROM conductor
+SELECT conductor.Nationality FROM conductor WHERE conductor.Nationality <> 'USA'
+SELECT * FROM conductor WHERE conductor.Nationality = 'USA'
+SELECT orchestra.Record_Company FROM orchestra
+SELECT orchestra.Record_Company FROM orchestra
+SELECT AVG("show".Attendance) FROM "show"
+SELECT AVG("show".Attendance) FROM "show"
+SELECT MAX(performance.Type) FROM performance WHERE performance.Share <> 'Live final'
+SELECT MAX(performance.Type) FROM performance WHERE performance.Share = 'Live final'
+SELECT COUNT(conductor.Nationality) FROM conductor
+SELECT COUNT(conductor.Nationality) FROM conductor
+SELECT conductor.Name FROM conductor
+SELECT conductor.Name, COUNT(*) FROM conductor GROUP BY conductor.Name
+SELECT conductor.Name FROM conductor
+SELECT MAX(conductor.Name) FROM conductor
+SELECT * FROM orchestra INNER JOIN conductor ON orchestra.Conductor_ID = conductor.Conductor_ID
+SELECT conductor.Name FROM orchestra INNER JOIN conductor ON orchestra.Conductor_ID = conductor.Conductor_ID
+SELECT * FROM orchestra INNER JOIN conductor ON orchestra.Conductor_ID = conductor.Conductor_ID WHERE orchestra.Year_of_Founded > 1
+SELECT conductor.Name FROM conductor INNER JOIN orchestra ON conductor.Conductor_ID = orchestra.Conductor_ID WHERE orchestra.Conductor_ID > 1
+SELECT COUNT(*) FROM orchestra
+SELECT conductor.Name FROM orchestra INNER JOIN conductor ON orchestra.Conductor_ID = conductor.Conductor_ID
+SELECT * FROM orchestra INNER JOIN conductor ON orchestra.Conductor_ID = conductor.Conductor_ID WHERE conductor.Age = 2008
+SELECT conductor.Name FROM conductor INNER JOIN orchestra ON conductor.Conductor_ID = orchestra.Conductor_ID WHERE orchestra.Conductor_ID = 2008
+SELECT COUNT(orchestra.Record_Company) FROM orchestra
+SELECT orchestra.Record_Company, COUNT(*) FROM orchestra GROUP BY orchestra.Record_Company
+SELECT COUNT(*) FROM orchestra
+SELECT orchestra.Major_Record_Format FROM orchestra
+SELECT COUNT(orchestra.Record_Company) FROM orchestra INNER JOIN performance ON orchestra.Orchestra_ID = performance.Orchestra_ID
+SELECT COUNT(orchestra.Record_Company) FROM orchestra
+SELECT orchestra.Orchestra FROM orchestra INNER JOIN conductor ON orchestra.Conductor_ID = conductor.Conductor_ID INNER JOIN performance ON orchestra.Orchestra_ID = performance.Orchestra_ID
+SELECT * FROM orchestra INNER JOIN performance ON orchestra.Orchestra_ID = performance.Orchestra_ID
+SELECT * FROM orchestra WHERE orchestra.Year_of_Founded = 2003 AND orchestra.Year_of_Founded = 2003
+SELECT orchestra.Record_Company FROM orchestra WHERE orchestra.Year_of_Founded = 2003 AND orchestra.Year_of_Founded = 2003
+SELECT * FROM orchestra WHERE orchestra.Major_Record_Format = 'CD' OR orchestra.Orchestra = 'DVD'
+SELECT COUNT(*) FROM orchestra WHERE orchestra.Major_Record_Format = 'DVD'
+SELECT * FROM orchestra INNER JOIN performance ON orchestra.Orchestra_ID = performance.Orchestra_ID INNER JOIN "show" ON performance.Performance_ID = "show".Performance_ID WHERE orchestra.Year_of_Founded > 1
+SELECT * FROM orchestra INNER JOIN performance ON orchestra.Orchestra_ID = performance.Orchestra_ID
+SELECT COUNT(*) FROM Highschooler
+SELECT COUNT(*) FROM Highschooler
+SELECT Highschooler.grade, Highschooler.name FROM Highschooler
+SELECT Highschooler.grade, Highschooler.name FROM Highschooler
+SELECT Highschooler.grade FROM Highschooler
+SELECT Highschooler.grade FROM Highschooler
+SELECT * FROM Highschooler WHERE Highschooler.name = 'Kyle'
+SELECT Highschooler.grade FROM Highschooler WHERE Highschooler.name = 'Kyle'
+SELECT Highschooler.name FROM Highschooler WHERE Highschooler.grade = 10
+SELECT Highschooler.name FROM Highschooler WHERE Highschooler.grade = 10
+SELECT Highschooler.ID FROM Highschooler WHERE Highschooler.name = 'Kyle'
+SELECT * FROM Highschooler WHERE Highschooler.name = 'Kyle'
+SELECT COUNT(Highschooler.grade) FROM Highschooler WHERE Highschooler.grade = 10 OR Highschooler.grade = 9
+SELECT COUNT(Highschooler.grade) FROM Highschooler WHERE Highschooler.grade = 10 OR Highschooler.grade = 9
+SELECT Highschooler.grade, COUNT(*) FROM Highschooler GROUP BY Highschooler.grade
+SELECT Highschooler.grade, COUNT(*) FROM Highschooler GROUP BY Highschooler.grade
+SELECT Highschooler.grade FROM Highschooler
+SELECT MAX(Highschooler.grade) FROM Highschooler
+SELECT * FROM Highschooler WHERE Highschooler.grade >= 4
+SELECT Highschooler.grade FROM Highschooler WHERE Highschooler.grade = 4
+SELECT Friend.student_id FROM Friend
+SELECT COUNT(*) FROM Friend
+SELECT COUNT(Highschooler.name) FROM Highschooler
+SELECT COUNT(Highschooler.name) FROM Highschooler
+SELECT MAX(Highschooler.name) FROM Highschooler
+SELECT Highschooler.name FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.student_id
+SELECT Highschooler.name FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.student_id WHERE Highschooler.grade >= 3
+SELECT Highschooler.name FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.friend_id WHERE Highschooler.grade = 3
+SELECT Highschooler.name FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.student_id WHERE Highschooler.name = 'Kyle'
+SELECT * FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.friend_id WHERE Highschooler.name = 'Kyle'
+SELECT COUNT(Highschooler.name) FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.student_id WHERE Highschooler.name = 'Kyle'
+SELECT COUNT(Highschooler.name) FROM Friend INNER JOIN Highschooler ON Friend.friend_id = Highschooler.ID WHERE Highschooler.name = 'Kyle'
+SELECT Friend.friend_id FROM Friend
+SELECT Friend.friend_id FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.student_id
+SELECT Highschooler.name FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.student_id
+SELECT Highschooler.name FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.student_id
+SELECT Friend.friend_id FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.friend_id
+SELECT Friend.friend_id FROM Friend
+SELECT Highschooler.name FROM Friend INNER JOIN Highschooler ON Friend.friend_id = Highschooler.ID
+SELECT Highschooler.name FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.student_id INNER JOIN Likes ON Highschooler.ID = Likes.student_id
+SELECT COUNT(*) FROM Likes
+SELECT COUNT(*) FROM Likes
+SELECT Highschooler.name FROM Highschooler INNER JOIN Likes ON Highschooler.ID = Likes.liked_id
+SELECT COUNT(Highschooler.name) FROM Highschooler INNER JOIN Likes ON Highschooler.ID = Likes.student_id
+SELECT MAX(Highschooler.name) FROM Highschooler
+SELECT Highschooler.name FROM Highschooler INNER JOIN Likes ON Highschooler.ID = Likes.student_id
+SELECT Highschooler.name FROM Likes INNER JOIN Highschooler ON Likes.student_id = Highschooler.ID WHERE Likes.student_id >= 2
+SELECT Highschooler.name FROM Likes INNER JOIN Highschooler ON Likes.student_id = Highschooler.ID WHERE Likes.student_id = 2
+SELECT Highschooler.grade, Highschooler.name FROM Friend INNER JOIN Highschooler ON Friend.student_id = Highschooler.ID WHERE Highschooler.grade >= 2 AND Highschooler.grade > 5
+SELECT Highschooler.name FROM Highschooler WHERE Highschooler.grade > 5
+SELECT COUNT(Highschooler.name) FROM Likes INNER JOIN Highschooler ON Likes.student_id = Highschooler.ID WHERE Highschooler.name = 'Kyle'
+SELECT COUNT(Highschooler.name) FROM Highschooler INNER JOIN Likes ON Highschooler.ID = Likes.liked_id WHERE Highschooler.name = 'Kyle'
+SELECT AVG(Highschooler.grade) FROM Friend INNER JOIN Highschooler ON Friend.friend_id = Highschooler.ID
+SELECT AVG(Highschooler.grade) FROM Friend INNER JOIN Highschooler ON Friend.friend_id = Highschooler.ID
+SELECT MIN(Highschooler.grade) FROM Highschooler INNER JOIN Friend ON Highschooler.ID = Friend.friend_id
+SELECT MIN(Highschooler.grade) FROM Friend INNER JOIN Highschooler ON Friend.friend_id = Highschooler.ID
+SELECT Owners.state FROM Owners
+SELECT Owners.state FROM Owners
+SELECT AVG(Treatments.dog_id) FROM Dogs INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT AVG(Treatments.dog_id) FROM Dogs INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT * FROM Treatments INNER JOIN Professionals ON Treatments.professional_id = Professionals.professional_id WHERE Professionals.state = 'Indiana' OR Treatments.professional_id > 2
+SELECT Professionals.last_name FROM Professionals INNER JOIN Treatments ON Professionals.professional_id = Treatments.professional_id INNER JOIN Dogs ON Treatments.dog_id = Dogs.dog_id WHERE Treatments.cost_of_treatment > 2 OR Professionals.state = 'Indiana'
+SELECT * FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id WHERE Dogs.owner_id > 1000
+SELECT Dogs.name FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id WHERE Dogs.dog_id > 1000
+SELECT Owners.first_name FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT Owners.first_name FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT * FROM Professionals INNER JOIN Treatments ON Professionals.professional_id = Treatments.professional_id INNER JOIN Dogs ON Treatments.dog_id = Dogs.dog_id
+SELECT * FROM Dogs INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id INNER JOIN Professionals ON Treatments.professional_id = Professionals.professional_id
+SELECT * FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id
+SELECT * FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id
+SELECT * FROM Professionals INNER JOIN Treatments ON Professionals.professional_id = Treatments.professional_id WHERE Treatments.professional_id >= 2
+SELECT Professionals.first_name FROM Professionals INNER JOIN Treatments ON Professionals.professional_id = Treatments.professional_id WHERE Professionals.professional_id = 2
+SELECT Dogs.name FROM Dogs INNER JOIN Breeds ON Dogs.breed_code = Breeds.breed_code
+SELECT * FROM Dogs INNER JOIN Breeds ON Dogs.breed_code = Breeds.breed_code
+SELECT * FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT * FROM Owners INNER JOIN Dogs ON Owners.owner_id = Dogs.owner_id INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT SUM(Treatments.cost_of_treatment) FROM Treatments
+SELECT MIN(Treatment_Types.treatment_type_description) FROM Treatment_Types
+SELECT MAX(Dogs.weight) FROM Owners INNER JOIN Dogs ON Owners.owner_id = Dogs.owner_id
+SELECT SUM(Dogs.owner_id) FROM Owners INNER JOIN Dogs ON Owners.owner_id = Dogs.owner_id
+SELECT * FROM Treatments INNER JOIN Professionals ON Treatments.professional_id = Professionals.professional_id WHERE Treatments.professional_id >= 2
+SELECT * FROM Professionals INNER JOIN Treatments ON Professionals.professional_id = Treatments.professional_id WHERE Treatments.cost_of_treatment = 2
+SELECT AVG(Treatments.cost_of_treatment) FROM Professionals INNER JOIN Treatments ON Professionals.professional_id = Treatments.professional_id
+SELECT AVG(Treatments.cost_of_treatment) FROM Professionals INNER JOIN Treatments ON Professionals.professional_id = Treatments.professional_id
+SELECT * FROM Treatments INNER JOIN Professionals ON Treatments.professional_id = Professionals.professional_id
+SELECT * FROM Treatments INNER JOIN Professionals ON Treatments.professional_id = Professionals.professional_id
+SELECT * FROM Treatments INNER JOIN Treatment_Types ON Treatments.treatment_type_code = Treatment_Types.treatment_type_code
+SELECT Treatment_Types.treatment_type_description FROM Treatments INNER JOIN Treatment_Types ON Treatments.treatment_type_code = Treatment_Types.treatment_type_code
+SELECT * FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id INNER JOIN Sizes ON Dogs.size_code = Sizes.size_code
+SELECT * FROM Dogs INNER JOIN Sizes ON Dogs.size_code = Sizes.size_code INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id
+SELECT * FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id
+SELECT * FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id
+SELECT Dogs.name FROM Dogs INNER JOIN Breeds ON Dogs.breed_code = Breeds.breed_code INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT * FROM Dogs INNER JOIN Breeds ON Dogs.breed_code = Breeds.breed_code INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT Dogs.name FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id WHERE Owners.state = 'Virginia'
+SELECT Owners.first_name FROM Owners INNER JOIN Dogs ON Owners.owner_id = Dogs.owner_id WHERE Owners.state = 'Virginia'
+SELECT * FROM Dogs INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT * FROM Dogs INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT Owners.last_name FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id
+SELECT * FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id
+SELECT * FROM Professionals WHERE Professionals.state = 'Hawaii' OR Professionals.state = 'Wisconsin'
+SELECT * FROM Professionals WHERE Professionals.state = 'Hawaii' OR Professionals.state = 'Wisconsin'
+SELECT * FROM Dogs
+SELECT * FROM Dogs
+SELECT COUNT(*) FROM Dogs INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT COUNT(*) FROM Dogs INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT COUNT(Dogs.date_of_birth) FROM Professionals INNER JOIN Treatments ON Professionals.professional_id = Treatments.professional_id INNER JOIN Dogs ON Treatments.dog_id = Dogs.dog_id
+SELECT COUNT(Dogs.date_of_birth) FROM Professionals INNER JOIN Treatments ON Professionals.professional_id = Treatments.professional_id INNER JOIN Dogs ON Treatments.dog_id = Dogs.dog_id
+SELECT * FROM Professionals WHERE Professionals.city LIKE '%West%'
+SELECT Professionals.city, Professionals.street FROM Professionals WHERE Professionals.cell_number LIKE '%West%'
+SELECT * FROM Owners INNER JOIN Dogs ON Owners.owner_id = Dogs.owner_id WHERE Owners.last_name LIKE '%North%'
+SELECT Owners.first_name, Owners.last_name FROM Owners WHERE Owners.first_name LIKE '%North%'
+SELECT COUNT(Dogs.age) FROM Dogs
+SELECT COUNT(Dogs.age) FROM Dogs
+SELECT * FROM Treatments
+SELECT * FROM Treatments
+SELECT COUNT(*) FROM Dogs INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT COUNT(*) FROM Dogs INNER JOIN Treatments ON Dogs.dog_id = Treatments.dog_id
+SELECT COUNT(*) FROM Dogs INNER JOIN Owners ON Dogs.owner_id = Owners.owner_id
+SELECT COUNT(*) FROM Owners INNER JOIN Dogs ON Owners.owner_id = Dogs.owner_id
+SELECT COUNT(Dogs.date_of_birth) FROM Professionals INNER JOIN Treatments ON Professionals.professional_id = Treatments.professional_id INNER JOIN Dogs ON Treatments.dog_id = Dogs.dog_id
+SELECT COUNT(Dogs.age) FROM Professionals INNER JOIN Treatments ON Professionals.professional_id = Treatments.professional_id INNER JOIN Dogs ON Treatments.dog_id = Dogs.dog_id
+SELECT * FROM Dogs WHERE Dogs.owner_id = 0 AND Dogs.dog_id = 1
+SELECT * FROM Dogs WHERE Dogs.owner_id = 0 AND Dogs.dog_id = 1
+SELECT AVG(Dogs.dog_id) FROM Dogs
+SELECT AVG(Dogs.dog_id) FROM Dogs
+SELECT Dogs.age FROM Dogs
+SELECT Dogs.age FROM Dogs
+SELECT * FROM Charges
+SELECT * FROM Charges
+SELECT MAX(Charges.charge_type) FROM Charges
+SELECT MAX(Charges.charge_amount) FROM Charges
+SELECT Professionals.home_phone FROM Professionals
+SELECT Professionals.home_phone FROM Professionals
+SELECT * FROM Breeds INNER JOIN Dogs ON Breeds.breed_code = Dogs.breed_code INNER JOIN Sizes ON Dogs.size_code = Sizes.size_code
+SELECT * FROM Breeds INNER JOIN Dogs ON Breeds.breed_code = Dogs.breed_code
+SELECT Professionals.first_name FROM Professionals INNER JOIN Treatments ON Professionals.professional_id = Treatments.professional_id
+SELECT * FROM Professionals INNER JOIN Treatments ON Professionals.professional_id = Treatments.professional_id
+SELECT COUNT(*) FROM singer
+SELECT COUNT(*) FROM singer
+SELECT singer.Name FROM singer
+SELECT singer.Name FROM singer
+SELECT singer.Birth_Year, singer.Citizenship FROM singer
+SELECT singer.Birth_Year, singer.Citizenship FROM singer
+SELECT singer.Name FROM singer WHERE singer.Citizenship <> 'France'
+SELECT singer.Name FROM singer WHERE singer.Name <> 'French'
+SELECT singer.Name FROM singer WHERE singer.Birth_Year = 1948 OR singer.Birth_Year = 1949
+SELECT singer.Name FROM singer WHERE singer.Birth_Year = 1948 OR singer.Birth_Year = 1949
+SELECT MAX(singer.Name) FROM singer
+SELECT singer.Name FROM singer
+SELECT singer.Citizenship, COUNT(*) FROM singer GROUP BY singer.Citizenship
+SELECT singer.Citizenship, COUNT(*) FROM singer GROUP BY singer.Citizenship
+SELECT singer.Citizenship FROM singer
+SELECT singer.Citizenship FROM singer
+SELECT MAX(singer.Citizenship) FROM singer
+SELECT MAX(singer.Citizenship) FROM singer
+SELECT singer.Name, song.Title FROM song INNER JOIN singer ON song.Singer_ID = singer.Singer_ID
+SELECT * FROM singer INNER JOIN song ON singer.Singer_ID = song.Singer_ID
+SELECT DISTINCT singer.Name FROM singer INNER JOIN song ON singer.Singer_ID = song.Singer_ID WHERE singer.Net_Worth_Millions > 300000
+SELECT singer.Name FROM singer INNER JOIN song ON singer.Singer_ID = song.Singer_ID WHERE singer.Singer_ID > 300000
+SELECT singer.Name FROM singer INNER JOIN song ON singer.Singer_ID = song.Singer_ID WHERE singer.Singer_ID > 1
+SELECT singer.Name FROM singer INNER JOIN song ON singer.Singer_ID = song.Singer_ID WHERE singer.Singer_ID > 1
+SELECT SUM(song.Sales) FROM singer INNER JOIN song ON singer.Singer_ID = song.Singer_ID
+SELECT SUM(song.Sales) FROM singer INNER JOIN song ON singer.Singer_ID = song.Singer_ID
+SELECT singer.Name FROM singer INNER JOIN song ON singer.Singer_ID = song.Singer_ID
+SELECT singer.Name FROM song INNER JOIN singer ON song.Singer_ID = singer.Singer_ID
+SELECT singer.Citizenship FROM singer WHERE singer.Birth_Year = 1955 AND singer.Birth_Year = 1945
+SELECT singer.Citizenship FROM singer WHERE singer.Birth_Year = 1945 AND singer.Birth_Year = 1955
+SELECT
+SELECT * FROM Ref_Feature_Types INNER JOIN Other_Available_Features ON Ref_Feature_Types.feature_type_code = Other_Available_Features.feature_type_code WHERE Other_Available_Features.feature_name = 'AirCon'
+SELECT Ref_Property_Types.property_type_description FROM Properties INNER JOIN Ref_Property_Types ON Properties.property_type_code = Ref_Property_Types.property_type_code
+SELECT * FROM Properties WHERE Properties.room_count > 1 OR Properties.property_type_code = 'House'

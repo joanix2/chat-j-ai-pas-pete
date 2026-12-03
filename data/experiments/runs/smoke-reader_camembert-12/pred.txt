@@ -1,0 +1,12 @@
+SELECT * FROM singer
+SELECT SUM(singer.Age) FROM singer
+SELECT singer.Name FROM singer
+SELECT singer.Name FROM singer
+SELECT AVG(singer.Age) FROM singer
+SELECT AVG(singer.Age) FROM singer
+SELECT concert.Year FROM concert
+SELECT concert.Year FROM concert
+SELECT singer.Country FROM singer WHERE singer.Age > 20
+SELECT singer.Country FROM singer WHERE singer.Age > 20
+SELECT singer.Country, COUNT(singer.Age) FROM singer GROUP BY singer.Country
+SELECT singer.Country, COUNT(singer.Age) FROM singer GROUP BY singer.Country

@@ -1,0 +1,62 @@
+{
+ "run_id": "p3-dev-rules-reader-liquid-spider-v2",
+ "config": {
+  "dataset": "spider",
+  "split": "dev",
+  "engine": "rules_reader_liquid",
+  "engine_params": {
+   "checkpoint": "liquid_reader_spider.pt"
+  },
+  "limit": 0,
+  "offset": 0,
+  "stride": 1,
+  "db_ids": [],
+  "hardness": [],
+  "tiers": [],
+  "ids": [],
+  "grammars": [
+   "relational_input"
+  ],
+  "value_sample": 200,
+  "test_suite": false,
+  "official_report": true,
+  "oracle": false,
+  "oracle_budget": 3000,
+  "final": false,
+  "hypothesis": "Point 3 : tête de décision entraînée sur Spider train (encodeur gelé, étiquettes par exécution), bases dev jamais vues",
+  "notes": "",
+  "seed": 0
+ },
+ "code": {
+  "commit": "",
+  "dirty": [],
+  "tree_hash": "f1fdd7b6207e885d",
+  "root": "/tmp/claude-1000/-home-joan-Documents-Grammar-Playground/72ebe6a5-517e-4722-9e66-1a1c3a963953/scratchpad/snap_p3b"
+ },
+ "grammar_hash": {
+  "relational_input": "1bf2b5c39938"
+ },
+ "engine": {
+  "name": "rules_reader_liquid",
+  "label": "Règles × lecteur Liquid (produit pondéré des distributions)",
+  "family": "hybrid",
+  "decision_model": "liquid",
+  "conditioned": true,
+  "defaults": {
+   "greedy": true,
+   "samples": 0,
+   "rules_weight": 1.0
+  }
+ },
+ "n_examples": 1034,
+ "supported_tiers": [
+  "current",
+  "sort_limit"
+ ],
+ "started": "2026-12-03T01:37:39.791810+00:00",
+ "status": "done",
+ "finished": "2026-12-03T01:46:43.931255+00:00",
+ "elapsed_s": 544.14,
+ "max_rss_mb": 1740.8,
+ "n_done": 1034
+}

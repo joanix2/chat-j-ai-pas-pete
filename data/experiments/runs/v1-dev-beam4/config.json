@@ -1,0 +1,55 @@
+{
+ "run_id": "v1-dev-beam4",
+ "config": {
+  "dataset": "spider",
+  "split": "dev",
+  "engine": "beam",
+  "engine_params": {},
+  "limit": 0,
+  "offset": 0,
+  "stride": 1,
+  "db_ids": [],
+  "hardness": [],
+  "tiers": [],
+  "ids": [],
+  "grammars": [
+   "relational_input"
+  ],
+  "value_sample": 200,
+  "test_suite": false,
+  "official_report": true,
+  "oracle": false,
+  "oracle_budget": 3000,
+  "final": false,
+  "hypothesis": "Campagne v1 : mesure initiale, aucune modification du système",
+  "notes": "",
+  "seed": 0
+ },
+ "code": {
+  "commit": "",
+  "dirty": [],
+  "tree_hash": "b1cf1f81388486bc",
+  "root": "/tmp/claude-1000/-home-joan-Documents-Grammar-Playground/72ebe6a5-517e-4722-9e66-1a1c3a963953/scratchpad/snap_v1"
+ },
+ "grammar_hash": {
+  "relational_input": "99833a2ad214"
+ },
+ "engine": {
+  "name": "beam",
+  "label": "Beam search symbolique (scores heuristiques)",
+  "family": "search",
+  "decision_model": "heuristic",
+  "conditioned": true,
+  "defaults": {
+   "beam": 4,
+   "samples": 0
+  }
+ },
+ "n_examples": 1034,
+ "started": "2026-12-03T02:25:17.354519+00:00",
+ "status": "done",
+ "finished": "2026-12-03T02:25:56.552969+00:00",
+ "elapsed_s": 39.2,
+ "max_rss_mb": 666.7,
+ "n_done": 1034
+}

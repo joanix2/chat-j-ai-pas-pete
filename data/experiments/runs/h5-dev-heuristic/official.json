@@ -1,0 +1,30 @@
+{
+ "command": "/home/joan/Documents/Grammar Playground/.venv/bin/python -W ignore evaluation.py --gold /home/joan/Documents/Grammar Playground/data/experiments/runs/h5-dev-heuristic/gold.txt --pred /home/joan/Documents/Grammar Playground/data/experiments/runs/h5-dev-heuristic/pred.txt --db /home/joan/Documents/Grammar Playground/external_benchmarks/spider/database --table /home/joan/Documents/Grammar Playground/external_benchmarks/spider/tables.json --etype all",
+ "returncode": 0,
+ "table": {
+  "count": {
+   "easy": 248.0,
+   "medium": 446.0,
+   "hard": 174.0,
+   "extra": 166.0,
+   "all": 1034.0
+  },
+  "execution": {
+   "easy": 0.585,
+   "medium": 0.296,
+   "hard": 0.213,
+   "extra": 0.163,
+   "all": 0.33
+  },
+  "exact": {
+   "easy": 0.427,
+   "medium": 0.155,
+   "hard": 0.098,
+   "extra": 0.0,
+   "all": 0.186
+  }
+ },
+ "stdout_tail": "         \n\n---------------------PARTIAL MATCHING ACCURACY----------------------\nselect               0.641                0.436                0.594                0.100                0.499               \nselect(no AGG)       0.675                0.444                0.609                0.100                0.516               \nwhere                0.644                0.390                0.111                0.083                0.430               \nwhere(no OP)         0.683                0.475                0.148                0.083                0.485               \ngroup(no Having)     0.000                0.750                0.840                0.300                0.671               \ngroup                0.000                0.750                0.840                0.150                0.635               \norder                0.448                0.229                0.571                0.517                0.393               \nand/or               1.000                0.964                0.916                0.906                0.955               \nIUEN                 0.000                0.000                0.000                0.000                0.000               \nkeywords             0.819                0.654                0.509                0.469                0.662               \n---------------------- PARTIAL MATCHING RECALL ----------------------\nselect               0.540                0.253                0.236                0.030                0.283               \nselect(no AGG)       0.569                0.258                0.241                0.030                0.293               \nwhere                0.602                0.253                0.032                0.021                0.243               \nwhere(no OP)         0.639                0.308                0.043                0.021                0.274               \ngroup(no Having)     0.000                0.226                0.538                0.076                0.210               \ngroup                0.000                0.226                0.538                0.038                0.199               \norder                0.591                0.213                0.364                0.190                0.277               \nand/or               0.984                0.988                0.950                0.954                0.976               \nIUEN                 0.000                0.000                0.000                0.000                0.000               \nkeywords             0.693                0.354                0.167                0.139                0.334               \n---------------------- PARTIAL MATCHING F1 --------------------------\nselect               0.586                0.321                0.337                0.046                0.362               \nselect(no AGG)       0.617                0.326                0.346                0.046                0.374               \nwhere                0.622                0.307                0.050                0.034                0.310               \nwhere(no OP)         0.660                0.373                0.066                0.034                0.350               \ngroup(no Having)     1.000                0.347                0.656                0.121                0.320               \ngroup                1.000                0.347                0.656                0.061                0.303               \norder                0.510                0.221                0.444                0.278                0.325               \nand/or               0.992                0.976                0.933                0.929                0.966               \nIUEN                 1.000                1.000                1.000                1.000                1.000               \nkeywords             0.751                0.460                0.251                0.214                0.444               \n",
+ "stderr_tail": "",
+ "test_suite": false
+}

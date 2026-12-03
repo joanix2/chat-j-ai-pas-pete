@@ -1,0 +1,12 @@
+SELECT * FROM singer
+SELECT COUNT(*) FROM singer
+SELECT singer.Age FROM singer
+SELECT singer.Age FROM singer
+SELECT * FROM singer WHERE singer.Country = 'France'
+SELECT * FROM singer
+SELECT singer.Name FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID
+SELECT singer.Name FROM singer INNER JOIN singer_in_concert ON singer.Singer_ID = singer_in_concert.Singer_ID INNER JOIN concert ON singer_in_concert.concert_ID = concert.concert_ID
+SELECT DISTINCT singer.Age FROM singer WHERE singer.Age > 20
+SELECT singer.Age FROM singer WHERE singer.Age > 20
+SELECT singer.Country, COUNT(*) FROM singer GROUP BY singer.Country
+SELECT singer.Country, COUNT(*) FROM singer GROUP BY singer.Country

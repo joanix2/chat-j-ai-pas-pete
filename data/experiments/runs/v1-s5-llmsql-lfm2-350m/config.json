@@ -1,0 +1,56 @@
+{
+ "run_id": "v1-s5-llmsql-lfm2-350m",
+ "config": {
+  "dataset": "spider",
+  "split": "dev",
+  "engine": "llm_sql",
+  "engine_params": {
+   "model": "LFM2-350M-Q4_K_M.gguf"
+  },
+  "limit": 0,
+  "offset": 0,
+  "stride": 5,
+  "db_ids": [],
+  "hardness": [],
+  "tiers": [],
+  "ids": [],
+  "grammars": [
+   "relational_input"
+  ],
+  "value_sample": 200,
+  "test_suite": false,
+  "official_report": true,
+  "oracle": false,
+  "oracle_budget": 3000,
+  "final": false,
+  "hypothesis": "Campagne v1 : mesure initiale, aucune modification du système",
+  "notes": "",
+  "seed": 0
+ },
+ "code": {
+  "commit": "",
+  "dirty": [],
+  "tree_hash": "b1cf1f81388486bc",
+  "root": "/tmp/claude-1000/-home-joan-Documents-Grammar-Playground/72ebe6a5-517e-4722-9e66-1a1c3a963953/scratchpad/snap_v1"
+ },
+ "grammar_hash": {
+  "relational_input": "99833a2ad214"
+ },
+ "engine": {
+  "name": "llm_sql",
+  "label": "LLM -> SQL direct (génération libre)",
+  "family": "baseline",
+  "decision_model": null,
+  "conditioned": true,
+  "defaults": {
+   "model": "qwen2.5-coder-1.5b-instruct-q4_k_m.gguf"
+  }
+ },
+ "n_examples": 207,
+ "started": "2026-12-03T02:26:06.139424+00:00",
+ "status": "done",
+ "finished": "2026-12-03T02:30:08.784772+00:00",
+ "elapsed_s": 242.65,
+ "max_rss_mb": 737.2,
+ "n_done": 207
+}
